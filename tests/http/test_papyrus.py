@@ -219,3 +219,15 @@ def test_call_bogus_function_errors(client, papyrus):
     assert status == 404, (status, body)
     assert isinstance(body, dict) and "error" in body, body
     assert body.get("code") == 404, body
+
+
+@pytest.mark.requires_player
+def test_call_malformed_self_errors(client, papyrus):
+    # A non-string form threw a json type_error out of the main-thread task: a CTD.
+    require_enum(papyrus, "action", "call")
+    status, body = client.call(
+        "papyrus",
+        {"action": "call", "script": "ObjectReference", "function": "GetNumItems", "self": {"form": {"form": "0x14"}}},
+    )
+    assert status == 400, (status, body)
+    assert isinstance(body, dict) and body.get("code") == 400, body
