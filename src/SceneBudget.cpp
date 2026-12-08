@@ -98,7 +98,7 @@ namespace dvb::SceneBudget
 		}
 	}
 
-	Counts Walk(RE::NiAVObject* a_root, const IsActiveLight& a_isActiveLight, std::size_t& a_visited)
+	Counts Walk(RE::NiAVObject* a_root, const IsActiveLight& a_isActiveLight, Traversal& a_traversal)
 	{
 		Counts counts{};
 		if (!a_root)
@@ -110,12 +110,12 @@ namespace dvb::SceneBudget
 			RE::NiNode*     parent;
 		};
 		std::vector<Entry> stack{ { a_root, nullptr } };
-		while (!stack.empty() && a_visited < kMaxNodesGuard) {
+		while (!stack.empty() && a_traversal.visited < kMaxNodesGuard) {
 			const auto [object, parent] = stack.back();
 			stack.pop_back();
 			if (!object || IsEngineSkippedMarker(object))
 				continue;
-			++a_visited;
+			++a_traversal.visited;
 
 			if (auto* light = netimmerse_cast<RE::NiLight*>(object); light && a_isActiveLight(light))
 				++At(counts, Slot::kLights);
@@ -132,6 +132,8 @@ namespace dvb::SceneBudget
 				CountGeometry(geometry, parent, counts);
 			}
 		}
+		if (!stack.empty())
+			a_traversal.complete = false;
 		return counts;
 	}
 

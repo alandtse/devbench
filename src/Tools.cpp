@@ -1939,11 +1939,11 @@ namespace dvb
 						std::vector<SceneBudgetLogic::RefTotal> refs;
 						std::vector<RE::TESObjectREFR*>         refPtrs;
 						SceneBudgetLogic::Counts                total{};
-						std::size_t                             visited = 0;
+						SceneBudget::Traversal                  traversal;
 						cell->ForEachReference([&](RE::TESObjectREFR* r) {
 							if (auto* root = r ? r->Get3D() : nullptr) {
 								SceneBudgetLogic::RefTotal entry;
-								entry.counts = SceneBudget::Walk(root, isActiveLight, visited);
+								entry.counts = SceneBudget::Walk(root, isActiveLight, traversal);
 								entry.label = std::format("{:08X}", r->GetFormID());
 								entry.index = refPtrs.size();
 								SceneBudgetLogic::Add(total, entry.counts);
@@ -1963,7 +1963,8 @@ namespace dvb
 							{ "scope", "cell" },
 							{ "cell", IdentifyForm(cell) },
 							{ "loadedRefs", refs.size() },
-							{ "nodesVisited", visited },
+							{ "nodesVisited", traversal.visited },
+							{ "complete", traversal.complete },
 							{ "counts", SceneBudgetLogic::ToJson(total, slots) },
 							{ "sort", SceneBudgetLogic::SlotName(*sort) },
 							{ "returned", top.size() },
@@ -1985,9 +1986,10 @@ namespace dvb
 					auto* root = ref->Get3D();
 					if (!root)
 						throw ToolError(409, "inspect budget: the reference has no loaded 3D");
-					std::size_t visited = 0;
-					const auto  own = SceneBudget::Walk(root, isActiveLight, visited);
-					json        out{ { "scope", "ref" }, { "ref", IdentifyRef(ref) }, { "nodesVisited", visited }, { "counts", SceneBudgetLogic::ToJson(own, slots) } };
+					SceneBudget::Traversal traversal;
+					const auto             own = SceneBudget::Walk(root, isActiveLight, traversal);
+					json                   out{ { "scope", "ref" }, { "ref", IdentifyRef(ref) }, { "nodesVisited", traversal.visited }, { "complete", traversal.complete },
+						{ "counts", SceneBudgetLogic::ToJson(own, slots) } };
 					if (engine)
 						out["engine"] = SceneBudgetLogic::Compare(own, SceneBudget::RunEngine(root), SceneBudgetLogic::MeasuredSlots());
 					return out;
@@ -3394,7 +3396,8 @@ namespace dvb
 				"unused built-in profiler counts them: counts:{ particles (max per particle system), emitters, geometry "
 				"(particle systems included), triangles, geometryMemory (vertex bytes), lights (in the renderer's active "
 				"lists), decals, havokTriCost (the engine's collision-shape complexity estimate) } over every node, culled "
-				"or hidden. scope='ref' (default) reads one reference's 3D (default the player; 'formId' or 'selected'); "
+				"or hidden; complete=false means the node guard stopped the walk early. scope='ref' (default) reads one "
+				"reference's 3D (default the player; 'formId' or 'selected'); "
 				"scope='cell' sums every loaded reference in the player's cell and lists the costliest under refs "
 				"(highest 'sort' first, default triangles; 'limit' default 20). 'engine'=true (scope=ref) also runs the "
 				"engine's own unused profiler on the same 3D and returns engine:{ matches, slots:{ <slot>:{own, engine, "
