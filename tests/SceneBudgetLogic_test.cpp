@@ -29,7 +29,8 @@ TEST_CASE("budget sort defaults to triangles and accepts only measured slots")
 {
 	CHECK(ParseSortSlot("") == Slot::kTriangles);
 	CHECK(ParseSortSlot("lights") == Slot::kLights);
-	CHECK(!ParseSortSlot("refs").has_value());
+	CHECK(ParseSortSlot("refs") == Slot::kRefs);
+	CHECK(!ParseSortSlot("textureMemory").has_value());
 	CHECK(!ParseSortSlot("water").has_value());
 }
 
@@ -75,4 +76,65 @@ TEST_CASE("budget counts add slot by slot")
 	Add(a, b);
 	CHECK(a[0] == 3);
 	CHECK(a[15] == 7);
+}
+
+TEST_CASE("budget slots map to the engine's BudgetCaps setting names")
+{
+	CHECK(CapSetting(Slot::kTriangles, false) == "uTriangleCount:BudgetCaps");
+	CHECK(CapSetting(Slot::kTriangles, true) == "uTriangleCountInterior:BudgetCaps");
+	CHECK(CapSetting(Slot::kGeometryMemory, false) == "uGeometryMemory:BudgetCaps");
+	CHECK(MsCostSetting(Slot::kActorRefs) == "fMsActorRefCount:BudgetCaps");
+	CHECK(MsCostSetting(Slot::kLights) == "fMsLightCount:BudgetCaps");
+	CHECK(MsCostSetting(Slot::kHavokTriCost) == "fMsHavokTriCount:BudgetCaps");
+	CHECK(MsCostSetting(Slot::kGeometryMemory).empty());
+	CHECK(MsCostSetting(Slot::kTextureMemory).empty());
+}
+
+TEST_CASE("budget ms sums count times cost over the slots that have a cost")
+{
+	Counts c{};
+	c[static_cast<std::size_t>(Slot::kActorRefs)] = 4;
+	c[static_cast<std::size_t>(Slot::kTriangles)] = 10000;
+	c[static_cast<std::size_t>(Slot::kGeometryMemory)] = 999;
+	Limits limits{};
+	limits[static_cast<std::size_t>(Slot::kActorRefs)].msEach = 0.25;
+	limits[static_cast<std::size_t>(Slot::kTriangles)].msEach = 0.0001;
+	CHECK(EstimatedMs(c, limits) > 1.999);
+	CHECK(EstimatedMs(c, limits) < 2.001);
+}
+
+TEST_CASE("budget INI floats read as the decimal they were written as")
+{
+	CHECK(FloatAsDecimal(0.021f) == 0.021);
+	CHECK(FloatAsDecimal(0.245f) == 0.245);
+	CHECK(FloatAsDecimal(28.0f) == 28.0);
+}
+
+TEST_CASE("budget ms is rounded past the costs' own precision")
+{
+	Counts c{};
+	c[static_cast<std::size_t>(Slot::kActiveRefs)] = 103;
+	Limits limits{};
+	limits[static_cast<std::size_t>(Slot::kActiveRefs)].msEach = 0.05;
+	CHECK(EstimatedMs(c, limits) == 5.15);
+}
+
+TEST_CASE("budget assessment flags counts over their cap and ms over the frame allowance")
+{
+	Counts c{};
+	c[static_cast<std::size_t>(Slot::kTriangles)] = 150;
+	c[static_cast<std::size_t>(Slot::kLights)] = 3;
+	Limits limits{};
+	limits[static_cast<std::size_t>(Slot::kTriangles)] = { 100.0, 0.5 };
+	limits[static_cast<std::size_t>(Slot::kLights)].cap = 10.0;
+	const json j = Assess(c, { Slot::kTriangles, Slot::kLights }, limits, 28.0);
+	CHECK(j["categories"]["triangles"]["overCap"] == true);
+	CHECK(j["categories"]["triangles"]["ms"] == 75.0);
+	CHECK(j["categories"]["lights"]["overCap"] == false);
+	CHECK(!j["categories"]["lights"].contains("ms"));
+	CHECK(j["estimatedMs"] == 75.0);
+	CHECK(j["overMs"] == true);
+	const json noMax = Assess(c, { Slot::kLights }, Limits{}, std::nullopt);
+	CHECK(!noMax.contains("maxMsPerFrame"));
+	CHECK(!noMax["categories"]["lights"].contains("cap"));
 }

@@ -1933,6 +1933,8 @@ namespace dvb
 						auto* cell = pc ? pc->GetParentCell() : nullptr;
 						if (!cell)
 							throw ToolError(409, "inspect budget: the player is in no cell");
+						const bool                              interior = cell->IsInteriorCell();
+						const auto                              limits = SceneBudget::ReadLimits(interior);
 						std::vector<SceneBudgetLogic::RefTotal> refs;
 						std::vector<RE::TESObjectREFR*>         refPtrs;
 						SceneBudgetLogic::Counts                total{};
@@ -1954,11 +1956,14 @@ namespace dvb
 						for (const auto& e : refs) {
 							if (top.size() >= limit)
 								break;
-							top.push_back(json{ { "ref", IdentifyRef(refPtrs[e.index]) }, { "counts", SceneBudgetLogic::ToJson(e.counts, slots) } });
+							top.push_back(json{ { "ref", IdentifyRef(refPtrs[e.index]) }, { "counts", SceneBudgetLogic::ToJson(e.counts, slots) },
+								{ "estimatedMs", SceneBudgetLogic::EstimatedMs(e.counts, limits) } });
 						}
 						return json{
 							{ "scope", "cell" },
 							{ "cell", IdentifyForm(cell) },
+							{ "interior", interior },
+							{ "budget", SceneBudgetLogic::Assess(total, slots, limits, SceneBudget::ReadMaxMs()) },
 							{ "loadedRefs", refs.size() },
 							{ "nodesVisited", traversal.visited },
 							{ "complete", traversal.complete },
@@ -1986,7 +1991,8 @@ namespace dvb
 					SceneBudget::Traversal traversal;
 					const auto             own = SceneBudget::Walk(root, isActiveLight, traversal);
 					json                   out{ { "scope", "ref" }, { "ref", IdentifyRef(ref) }, { "nodesVisited", traversal.visited }, { "complete", traversal.complete },
-						{ "counts", SceneBudgetLogic::ToJson(own, slots) } };
+						{ "counts", SceneBudgetLogic::ToJson(own, slots) },
+						{ "estimatedMs", SceneBudgetLogic::EstimatedMs(own, SceneBudget::ReadLimits(false)) } };
 					return out;
 				});
 			}
@@ -3388,13 +3394,19 @@ namespace dvb
 				"(RegisterToolExtension) answers instead, and devbench's hooks are then never installed or pass every call "
 				"through. Every reply names its source: 'devbench', or the provider's descriptor 'source'. "
 				"'budget' → how much a scene holds, in the engine's own [BudgetCaps] categories, counted the way its "
-				"unused built-in profiler counts them: counts:{ particles (max per particle system), emitters, geometry "
+				"unused built-in profiler counts them: counts:{ refs (loaded model roots that are not markers), actorRefs, "
+				"activeRefs (refs with any animation controller), animatedObjects (distinct base forms among those), "
+				"particles (max per particle system), emitters, geometry "
 				"(particle systems included), triangles, geometryMemory (vertex bytes), lights (in the renderer's active "
 				"lists), decals, havokTriCost (the engine's collision-shape complexity estimate) } over every node, culled "
 				"or hidden; complete=false means the node guard stopped the walk early. scope='ref' (default) reads one "
 				"reference's 3D (default the player; 'formId' or 'selected'); "
 				"scope='cell' sums every loaded reference in the player's cell and lists the costliest under refs "
-				"(highest 'sort' first, default triangles; 'limit' default 20). "
+				"(highest 'sort' first, default triangles; 'limit' default 20). estimatedMs prices the counts with the game's "
+				"own [BudgetCaps] per-item ms costs (fMs*), as its profiler would; scope='cell' also returns budget:{ "
+				"categories:{ <count>:{ count, cap, overCap, ms } }, estimatedMs, maxMsPerFrame, overMs } against the "
+				"cell's caps (the Interior set indoors). Caps and costs are the live INI values; one is left out when the "
+				"game lacks its setting. "
 				"'registrants' → who has requested the C-ABI interface and what they registered "
 				"through it { consumers:[{name,atEpoch,atFrame}], registrations:[{kind,name,atEpoch,"
 				"atFrame,replaced}], capabilities:{capture,inspect,menu → [registered keys]} } — "
@@ -3426,7 +3438,7 @@ namespace dvb
 									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000); budget scope=cell: refs listed (default 20)" } } },
 									{ "filter", json{ { "type", "string" }, { "description", "nodes: keep only nodes whose name contains this text (case-insensitive)" } } },
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
-									{ "sort", json{ { "type", "string" }, { "description", "budget scope=cell: the count to rank refs by (default triangles; particles | emitters | geometry | triangles | geometryMemory | lights | decals | havokTriCost)" } } },
+									{ "sort", json{ { "type", "string" }, { "description", "budget scope=cell: the count to rank refs by (default triangles; refs | actorRefs | activeRefs | animatedObjects | particles | emitters | geometry | triangles | geometryMemory | lights | decals | havokTriCost)" } } },
 								} },
 			};
 			return inspect;
