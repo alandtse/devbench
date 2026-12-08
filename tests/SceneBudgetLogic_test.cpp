@@ -46,25 +46,6 @@ TEST_CASE("budget counts render only the requested slots")
 	CHECK(j.size() == MeasuredSlots().size());
 }
 
-TEST_CASE("a budget cross-check flags each slot that differs")
-{
-	Counts own{};
-	Counts engine{};
-	own[static_cast<std::size_t>(Slot::kGeometry)] = 4;
-	engine[static_cast<std::size_t>(Slot::kGeometry)] = 4;
-	own[static_cast<std::size_t>(Slot::kTriangles)] = 10;
-	engine[static_cast<std::size_t>(Slot::kTriangles)] = 12;
-	const json j = Compare(own, engine, MeasuredSlots());
-	CHECK(j["matches"] == false);
-	CHECK(j["slots"]["geometry"]["match"] == true);
-	CHECK(j["slots"]["triangles"]["own"] == 10);
-	CHECK(j["slots"]["triangles"]["engine"] == 12);
-	CHECK(j["slots"]["triangles"]["match"] == false);
-
-	const json same = Compare(own, own, MeasuredSlots());
-	CHECK(same["matches"] == true);
-}
-
 TEST_CASE("budget refs order by the sort slot, then label")
 {
 	auto make = [](std::string label, std::uint64_t tris, std::uint64_t lights) {

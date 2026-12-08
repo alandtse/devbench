@@ -1918,10 +1918,7 @@ namespace dvb
 					throw ToolError(400, std::format("inspect budget: unknown sort '{}' (a counted slot, e.g. triangles)", sortArg));
 				const std::string formId = a_args.value("formId", std::string{});
 				const bool        selected = a_args.value("selected", false);
-				const bool        engine = a_args.value("engine", false);
-				if (engine && *scope != SceneBudgetLogic::Scope::kRef)
-					throw ToolError(400, "inspect budget: 'engine' compares one reference's 3D; use scope=ref");
-				std::size_t limit = 20;
+				std::size_t       limit = 20;
 				if (const auto it = a_args.find("limit"); it != a_args.end()) {
 					if (!it->is_number_integer() || it->get<std::int64_t>() < 0 || it->get<std::int64_t>() > static_cast<std::int64_t>(kLightNodeBudget))
 						throw ToolError(400, std::format("inspect budget: 'limit' must be an integer 0..{}", kLightNodeBudget));
@@ -1990,8 +1987,6 @@ namespace dvb
 					const auto             own = SceneBudget::Walk(root, isActiveLight, traversal);
 					json                   out{ { "scope", "ref" }, { "ref", IdentifyRef(ref) }, { "nodesVisited", traversal.visited }, { "complete", traversal.complete },
 						{ "counts", SceneBudgetLogic::ToJson(own, slots) } };
-					if (engine)
-						out["engine"] = SceneBudgetLogic::Compare(own, SceneBudget::RunEngine(root), SceneBudgetLogic::MeasuredSlots());
 					return out;
 				});
 			}
@@ -3399,10 +3394,7 @@ namespace dvb
 				"or hidden; complete=false means the node guard stopped the walk early. scope='ref' (default) reads one "
 				"reference's 3D (default the player; 'formId' or 'selected'); "
 				"scope='cell' sums every loaded reference in the player's cell and lists the costliest under refs "
-				"(highest 'sort' first, default triangles; 'limit' default 20). 'engine'=true (scope=ref) also runs the "
-				"engine's own unused profiler on the same 3D and returns engine:{ matches, slots:{ <slot>:{own, engine, "
-				"match} } }; that code clears a game-world field after every node and leaks a little memory per new "
-				"animated object, so keep it to one-off checks. "
+				"(highest 'sort' first, default triangles; 'limit' default 20). "
 				"'registrants' → who has requested the C-ABI interface and what they registered "
 				"through it { consumers:[{name,atEpoch,atFrame}], registrations:[{kind,name,atEpoch,"
 				"atFrame,replaced}], capabilities:{capture,inspect,menu → [registered keys]} } — "
@@ -3435,7 +3427,6 @@ namespace dvb
 									{ "filter", json{ { "type", "string" }, { "description", "nodes: keep only nodes whose name contains this text (case-insensitive)" } } },
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
 									{ "sort", json{ { "type", "string" }, { "description", "budget scope=cell: the count to rank refs by (default triangles; particles | emitters | geometry | triangles | geometryMemory | lights | decals | havokTriCost)" } } },
-									{ "engine", json{ { "type", "boolean" }, { "description", "budget scope=ref: also run the engine's own profiler on the same 3D and compare per count (one-off check: that code changes game state)" } } },
 								} },
 			};
 			return inspect;

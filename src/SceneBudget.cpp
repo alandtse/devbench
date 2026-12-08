@@ -9,19 +9,13 @@ namespace dvb::SceneBudget
 		using SceneBudgetLogic::Counts;
 		using SceneBudgetLogic::Slot;
 
-		const REL::VariantID kCollectSceneStats{ 15419, 15574, 0x1d2660 };
 		const REL::VariantID kEstimateCollisionShapeComplexity{ 15429, 15599, 0x1d3f40 };
-		const REL::VariantID kBGSSceneInfoVtable{ 232260, 188320, 0x5bb770 };
 
-		constexpr std::size_t   kSceneInfoSize = 0x50;
-		constexpr std::size_t   kSceneInfoCountersOffset = 0x8;
 		constexpr std::size_t   kUserDataOffsetFlat = 0x0F8;
 		constexpr std::size_t   kUserDataOffsetVR = 0x110;
 		constexpr std::uint64_t kVertexDescStrideMask = 0xF;
 		constexpr std::uint64_t kVertexDescStrideUnit = 4;
 		constexpr std::size_t   kMaxNodesGuard = 2'000'000;
-		constexpr bool          kBuildAddonTable = false;
-		constexpr bool          kContinueIntoActorNodes = true;
 
 		std::uint64_t& At(Counts& a_counts, Slot a_slot) { return a_counts[static_cast<std::size_t>(a_slot)]; }
 
@@ -134,24 +128,6 @@ namespace dvb::SceneBudget
 		}
 		if (!stack.empty())
 			a_traversal.complete = false;
-		return counts;
-	}
-
-	Counts RunEngine(RE::NiAVObject* a_root)
-	{
-		using Fn = void(void* a_info, RE::NiAVObject* a_root, bool a_buildAddonTable, bool a_continueIntoActorNodes);
-		static REL::Relocation<Fn> collect{ kCollectSceneStats };
-
-		alignas(16) std::array<std::byte, kSceneInfoSize> info{};
-		const std::uintptr_t                              vtable = REL::Relocation<std::uintptr_t>{ kBGSSceneInfoVtable }.address();
-		std::memcpy(info.data(), &vtable, sizeof(vtable));
-		collect(info.data(), a_root, kBuildAddonTable, kContinueIntoActorNodes);
-
-		Counts                                   counts{};
-		std::array<std::uint32_t, counts.size()> raw{};
-		std::memcpy(raw.data(), info.data() + kSceneInfoCountersOffset, sizeof(raw));
-		for (std::size_t i = 0; i < raw.size(); ++i)
-			counts[i] = raw[i];
 		return counts;
 	}
 }

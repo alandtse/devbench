@@ -39,7 +39,7 @@ namespace dvb::SceneBudgetLogic
 	/// The JSON key of each slot, in slot order.
 	std::string_view SlotName(Slot a_slot);
 
-	/// The slots devbench's walk counts and compares with the engine's.
+	/// The slots devbench's walk counts.
 	const std::vector<Slot>& MeasuredSlots();
 
 	using Counts = std::array<std::uint64_t, kSlotCount>;
@@ -52,9 +52,6 @@ namespace dvb::SceneBudgetLogic
 
 	/// { geometry: n, triangles: n, ... } for a_slots.
 	json ToJson(const Counts& a_counts, const std::vector<Slot>& a_slots);
-
-	/// One object per slot in a_slots: { own, engine, match }; `matches` is true when every slot agrees.
-	json Compare(const Counts& a_own, const Counts& a_engine, const std::vector<Slot>& a_slots);
 
 	enum class Scope
 	{

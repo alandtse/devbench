@@ -35,19 +35,6 @@ namespace dvb::SceneBudgetLogic
 		return out;
 	}
 
-	json Compare(const Counts& a_own, const Counts& a_engine, const std::vector<Slot>& a_slots)
-	{
-		json slots = json::object();
-		bool all = true;
-		for (const auto slot : a_slots) {
-			const auto i = static_cast<std::size_t>(slot);
-			const bool match = a_own[i] == a_engine[i];
-			all = all && match;
-			slots[std::string(SlotName(slot))] = json{ { "own", a_own[i] }, { "engine", a_engine[i] }, { "match", match } };
-		}
-		return json{ { "matches", all }, { "slots", std::move(slots) } };
-	}
-
 	std::optional<Scope> ParseScope(std::string_view a_scope)
 	{
 		if (a_scope.empty() || a_scope == "ref")
