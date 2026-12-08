@@ -145,7 +145,7 @@ namespace dvb::SceneBudget
 		std::memcpy(info.data(), &vtable, sizeof(vtable));
 		collect(info.data(), a_root, kBuildAddonTable, kContinueIntoActorNodes);
 
-		Counts                                    counts{};
+		Counts                                   counts{};
 		std::array<std::uint32_t, counts.size()> raw{};
 		std::memcpy(raw.data(), info.data() + kSceneInfoCountersOffset, sizeof(raw));
 		for (std::size_t i = 0; i < raw.size(); ++i)
