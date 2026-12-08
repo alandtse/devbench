@@ -34,6 +34,15 @@ namespace dvb::GameClock
 		return { a_state.gameMs + delta * multiplier };
 	}
 
+	// Pure: the wall ms one tick stands for. While the engine's fixed-timestep clamp is set (devbench's fixedFps, or the
+	// player's iFPSClamp) each frame advances exactly a_clampMs whatever it took, so a tick covers a_frames of those.
+	inline double FrameDeltaMs(double a_wallDeltaMs, int a_frames, double a_clampMs)
+	{
+		if (a_clampMs > 0.0 && a_frames > 0)
+			return a_clampMs * a_frames;
+		return a_wallDeltaMs;
+	}
+
 	// Game ms accumulated so far, readable from any thread. Only differences are meaningful;
 	// the origin is arbitrary.
 	double Now();

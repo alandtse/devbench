@@ -212,3 +212,12 @@ TEST_CASE("a release still needs one more push even though nothing is leased any
 	CHECK(*reconciler.Reconcile(2) == 1.0F);
 	CHECK(!reconciler.Pending());
 }
+
+TEST_CASE("a fixed-timestep clamp advances the clock by whole frames, not wall time")
+{
+	using dvb::GameClock::FrameDeltaMs;
+	CHECK(FrameDeltaMs(16.0, 1, 0.0) == 16.0);
+	CHECK(FrameDeltaMs(90.0, 1, 1000.0 / 30.0) == 1000.0 / 30.0);
+	CHECK(FrameDeltaMs(5.0, 3, 20.0) == 60.0);
+	CHECK(FrameDeltaMs(16.0, 0, 20.0) == 16.0);
+}

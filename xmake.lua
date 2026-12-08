@@ -178,6 +178,7 @@ add_files("src/PrologueScan.cpp") -- relocatable-prologue check for the console 
 add_files("src/DifficultyLogic.cpp") -- difficulty level names and parsing; pure logic
 add_files("src/ActorIdleLogic.cpp") -- looping-idle replay gap and due check; pure logic
 add_files("src/CaptureBurstLogic.cpp") -- burst capture request validation and provider event folding; pure logic
+add_files("src/FixedStepLogic.cpp") -- fixed-step clamp value and hold/restore decision; pure logic
 add_files("src/ReachLogic.cpp") -- reach solver, request parsing and frame building; pure logic
 add_files("src/GfxLogic.cpp") -- gfx path splitting and array index check; pure logic
 add_files("src/MapLogic.cpp") -- map tool argument validation; pure logic

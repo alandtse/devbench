@@ -13,6 +13,8 @@ namespace dvb::CaptureBurstLogic
 	inline constexpr int  kMaxCount = 240;
 	inline constexpr int  kMaxEveryNFrames = 600;
 	inline constexpr long kMaxTimeoutMs = 600000;
+	inline constexpr int  kMinFixedFps = 20;
+	inline constexpr int  kMaxFixedFps = 240;
 
 	struct Subrect
 	{
@@ -29,6 +31,7 @@ namespace dvb::CaptureBurstLogic
 		bool                   excludeUi{ true };
 		std::optional<Subrect> subrect;
 		long                   timeoutMs{ 0 };
+		std::optional<int>     fixedFps;
 	};
 
 	/// Validates a `capture action='burst'` request. Nullopt with a_error set when a field is missing, not of its type, or

@@ -25,6 +25,7 @@ TEST_CASE("a burst needs a count and takes the defaults for the rest")
 	CHECK(request->excludeUi);
 	CHECK(!request->subrect.has_value());
 	CHECK(request->timeoutMs == DefaultTimeoutMs(60, 1));
+	CHECK(!request->fixedFps.has_value());
 
 	CHECK(!Parse(json::object(), error).has_value());
 	CHECK(error == "burst requires 'count'");
@@ -198,4 +199,17 @@ TEST_CASE("AutoCheckpointId is a single path segment")
 {
 	CHECK(AutoCheckpointId(1794000000000, 3) == "shot_1794000000000_3");
 	CHECK(AutoCheckpointId(1794000000000, 3) != AutoCheckpointId(1794000000000, 4));
+}
+
+TEST_CASE("a fixed frame rate is optional and stays within its limits")
+{
+	std::string error;
+	const auto  request = Parse(json{ { "count", 10 }, { "fixedFps", 60 } }, error);
+	CHECK(request.has_value() && request->fixedFps == 60);
+	CHECK(Parse(json{ { "count", 1 }, { "fixedFps", kMaxFixedFps } }, error).has_value());
+	CHECK(Parse(json{ { "count", 1 }, { "fixedFps", kMinFixedFps } }, error).has_value());
+	CHECK(!Parse(json{ { "count", 1 }, { "fixedFps", kMinFixedFps - 1 } }, error).has_value());
+	CHECK(error == "'fixedFps' must be an integer 20..240");
+	CHECK(!Parse(json{ { "count", 1 }, { "fixedFps", kMaxFixedFps + 1 } }, error).has_value());
+	CHECK(!Parse(json{ { "count", 1 }, { "fixedFps", 29.97 } }, error).has_value());
 }

@@ -80,6 +80,12 @@ namespace dvb::CaptureBurstLogic
 		}
 		if (!IntField(a_args, "count", 1, kMaxCount, request.count, a_error) || !IntField(a_args, "everyNFrames", 1, kMaxEveryNFrames, request.everyNFrames, a_error))
 			return std::nullopt;
+		if (a_args.contains("fixedFps")) {
+			int fps = 0;
+			if (!IntField(a_args, "fixedFps", kMinFixedFps, kMaxFixedFps, fps, a_error))
+				return std::nullopt;
+			request.fixedFps = fps;
+		}
 
 		if (const auto it = a_args.find("excludeUi"); it != a_args.end()) {
 			if (!it->is_boolean()) {
