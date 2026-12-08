@@ -36,6 +36,8 @@
 #include "RunStatusLogic.h"
 #include "SaveDelete.h"
 #include "ScenarioPolicy.h"
+#include "SceneBudget.h"
+#include "SceneBudgetLogic.h"
 #include "Server.h"
 #include "TimeScaleControl.h"
 #include "ToolExtensions.h"
@@ -1904,6 +1906,94 @@ namespace dvb
 				});
 			}
 
+			// budget: the engine's [BudgetCaps] scene counters for one reference's 3D or the player's cell.
+			if (kind == "budget") {
+				const std::string scopeArg = a_args.value("scope", std::string{});
+				const auto        scope = SceneBudgetLogic::ParseScope(scopeArg);
+				if (!scope)
+					throw ToolError(400, std::format("inspect budget: unknown scope '{}' (ref|cell)", scopeArg));
+				const std::string sortArg = a_args.value("sort", std::string{});
+				const auto        sort = SceneBudgetLogic::ParseSortSlot(sortArg);
+				if (!sort)
+					throw ToolError(400, std::format("inspect budget: unknown sort '{}' (a counted slot, e.g. triangles)", sortArg));
+				const std::string formId = a_args.value("formId", std::string{});
+				const bool        selected = a_args.value("selected", false);
+				const bool        engine = a_args.value("engine", false);
+				if (engine && *scope != SceneBudgetLogic::Scope::kRef)
+					throw ToolError(400, "inspect budget: 'engine' compares one reference's 3D; use scope=ref");
+				std::size_t limit = 20;
+				if (const auto it = a_args.find("limit"); it != a_args.end()) {
+					if (!it->is_number_integer() || it->get<std::int64_t>() < 0 || it->get<std::int64_t>() > static_cast<std::int64_t>(kLightNodeBudget))
+						throw ToolError(400, std::format("inspect budget: 'limit' must be an integer 0..{}", kLightNodeBudget));
+					limit = it->get<std::size_t>();
+				}
+				return MainThread::RunAndWait([=]() -> json {
+					const auto& slots = SceneBudgetLogic::MeasuredSlots();
+					auto*       pc = RE::PlayerCharacter::GetSingleton();
+					const auto  active = IndexActiveLights();
+					const auto  isActiveLight = [&active](const RE::NiLight* a_light) { return active.contains(a_light); };
+					if (*scope == SceneBudgetLogic::Scope::kCell) {
+						auto* cell = pc ? pc->GetParentCell() : nullptr;
+						if (!cell)
+							throw ToolError(409, "inspect budget: the player is in no cell");
+						std::vector<SceneBudgetLogic::RefTotal> refs;
+						std::vector<RE::TESObjectREFR*>         refPtrs;
+						SceneBudgetLogic::Counts                total{};
+						std::size_t                             visited = 0;
+						cell->ForEachReference([&](RE::TESObjectREFR* r) {
+							if (auto* root = r ? r->Get3D() : nullptr) {
+								SceneBudgetLogic::RefTotal entry;
+								entry.counts = SceneBudget::Walk(root, isActiveLight, visited);
+								entry.label = std::format("{:08X}", r->GetFormID());
+								entry.index = refPtrs.size();
+								SceneBudgetLogic::Add(total, entry.counts);
+								refs.push_back(std::move(entry));
+								refPtrs.push_back(r);
+							}
+							return RE::BSContainer::ForEachResult::kContinue;
+						});
+						SceneBudgetLogic::OrderByCost(refs, *sort);
+						json top = json::array();
+						for (const auto& e : refs) {
+							if (top.size() >= limit)
+								break;
+							top.push_back(json{ { "ref", IdentifyRef(refPtrs[e.index]) }, { "counts", SceneBudgetLogic::ToJson(e.counts, slots) } });
+						}
+						return json{
+							{ "scope", "cell" },
+							{ "cell", IdentifyForm(cell) },
+							{ "loadedRefs", refs.size() },
+							{ "nodesVisited", visited },
+							{ "counts", SceneBudgetLogic::ToJson(total, slots) },
+							{ "sort", SceneBudgetLogic::SlotName(*sort) },
+							{ "returned", top.size() },
+							{ "truncated", refs.size() > top.size() },
+							{ "refs", std::move(top) },
+						};
+					}
+
+					RE::TESObjectREFR* ref = nullptr;
+					if (selected)
+						ref = RE::Console::GetSelectedRef().get();
+					else if (!formId.empty()) {
+						RE::TESForm* f = LookupFormArg(formId);
+						ref = f ? f->As<RE::TESObjectREFR>() : nullptr;
+					} else
+						ref = pc;
+					if (!ref)
+						throw ToolError(404, "inspect budget: reference not found");
+					auto* root = ref->Get3D();
+					if (!root)
+						throw ToolError(409, "inspect budget: the reference has no loaded 3D");
+					std::size_t visited = 0;
+					const auto  own = SceneBudget::Walk(root, isActiveLight, visited);
+					json        out{ { "scope", "ref" }, { "ref", IdentifyRef(ref) }, { "nodesVisited", visited }, { "counts", SceneBudgetLogic::ToJson(own, slots) } };
+					if (engine)
+						out["engine"] = SceneBudgetLogic::Compare(own, SceneBudget::RunEngine(root), SceneBudgetLogic::MeasuredSlots());
+					return out;
+				});
+			}
+
 			if (kind == "lights") {
 				const std::string formId = a_args.value("formId", std::string{});
 				const bool        selected = a_args.value("selected", false);
@@ -3300,6 +3390,16 @@ namespace dvb
 				"devbench's hooks are installed by the first draws call; a renderer mod that registers inspect key 'draws' "
 				"(RegisterToolExtension) answers instead, and devbench's hooks are then never installed or pass every call "
 				"through. Every reply names its source: 'devbench', or the provider's descriptor 'source'. "
+				"'budget' → how much a scene holds, in the engine's own [BudgetCaps] categories, counted the way its "
+				"unused built-in profiler counts them: counts:{ particles (max per particle system), emitters, geometry "
+				"(particle systems included), triangles, geometryMemory (vertex bytes), lights (in the renderer's active "
+				"lists), decals, havokTriCost (the engine's collision-shape complexity estimate) } over every node, culled "
+				"or hidden. scope='ref' (default) reads one reference's 3D (default the player; 'formId' or 'selected'); "
+				"scope='cell' sums every loaded reference in the player's cell and lists the costliest under refs "
+				"(highest 'sort' first, default triangles; 'limit' default 20). 'engine'=true (scope=ref) also runs the "
+				"engine's own unused profiler on the same 3D and returns engine:{ matches, slots:{ <slot>:{own, engine, "
+				"match} } }; that code clears a game-world field after every node and leaks a little memory per new "
+				"animated object, so keep it to one-off checks. "
 				"'registrants' → who has requested the C-ABI interface and what they registered "
 				"through it { consumers:[{name,atEpoch,atFrame}], registrations:[{kind,name,atEpoch,"
 				"atFrame,replaced}], capabilities:{capture,inspect,menu → [registered keys]} } — "
@@ -3314,23 +3414,25 @@ namespace dvb
 				"'extensions' lists those registered kinds + descriptors, and kind=<registered> dispatches.";
 			inspect.description += RegisteredExtensionSummary("inspect", "kinds");
 			inspect.readOnly = true;
-			json kinds = json::array({ "state", "health", "vm", "scene", "mods", "player", "inventory", "quests", "effects", "refs", "lights", "nodes", "draws", "registrants", "screenshots", "extensions" });
+			json kinds = json::array({ "state", "health", "vm", "scene", "mods", "player", "inventory", "quests", "effects", "refs", "lights", "nodes", "budget", "draws", "registrants", "screenshots", "extensions" });
 			for (const auto& k : ToolExtensions::Keys("inspect"))
 				if (std::find(kinds.begin(), kinds.end(), json(k)) == kinds.end())
 					kinds.push_back(k);
 			inspect.inputSchema = json{
 				{ "type", "object" },
 				{ "properties", json{
-									{ "kind", json{ { "type", "string" }, { "enum", kinds }, { "description", "state | health | vm | scene | mods | player | inventory | quests | effects | refs | lights | nodes | draws | registrants | screenshots | extensions (health answers off-thread for liveness+identity; or a registered mod kind — listed here + via kind=extensions)" } } },
-									{ "formId", json{ { "type", "string" }, { "description", "refs: identify this form; inventory: the container ref to read (default player); effects: the actor to read (default player); lights/nodes: the reference whose 3D to read (default player) (hex formId, e.g. 0x14, or EditorID)" } } },
-									{ "selected", json{ { "type", "boolean" }, { "description", "refs/lights: use the console-selected / crosshair ref instead" } } },
-									{ "scope", json{ { "type", "string" }, { "enum", json::array({ "ref", "scene" }) }, { "description", "lights: 'ref' (default) reads one reference's 3D; 'scene' lists every light the renderer is using, nearest the player first, each with the reference it hangs under; any other value is refused (400)" } } },
+									{ "kind", json{ { "type", "string" }, { "enum", kinds }, { "description", "state | health | vm | scene | mods | player | inventory | quests | effects | refs | lights | nodes | budget | draws | registrants | screenshots | extensions (health answers off-thread for liveness+identity; or a registered mod kind — listed here + via kind=extensions)" } } },
+									{ "formId", json{ { "type", "string" }, { "description", "refs: identify this form; inventory: the container ref to read (default player); effects: the actor to read (default player); lights/nodes/budget: the reference whose 3D to read (default player) (hex formId, e.g. 0x14, or EditorID)" } } },
+									{ "selected", json{ { "type", "boolean" }, { "description", "refs/lights/budget: use the console-selected / crosshair ref instead" } } },
+									{ "scope", json{ { "type", "string" }, { "enum", json::array({ "ref", "scene", "cell" }) }, { "description", "lights: 'ref' (default) reads one reference's 3D; 'scene' lists every light the renderer is using, nearest the player first, each with the reference it hangs under; budget: 'ref' (default) or 'cell' (every loaded reference in the player's cell); any other value is refused (400)" } } },
 									{ "formType", json{ { "type", "string" }, { "description", "refs/inventory: keep only entries whose type matches (e.g. Actor, Weapon, Potion)" } } },
 									{ "model", json{ { "type", "string" }, { "description", "refs enumerate: keep only refs whose base object's mesh path contains this substring (case-insensitive, e.g. 'wrcity01'); matches statics and furniture, not actors" } } },
 									{ "radius", json{ { "type", "number" }, { "description", "refs enumerate: only refs within this distance of the player (0 = whole loaded grid); lights scope=scene: only lights within it (0 = no limit)" } } },
-									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000)" } } },
+									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000); budget scope=cell: refs listed (default 20)" } } },
 									{ "filter", json{ { "type", "string" }, { "description", "nodes: keep only nodes whose name contains this text (case-insensitive)" } } },
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
+									{ "sort", json{ { "type", "string" }, { "description", "budget scope=cell: the count to rank refs by (default triangles; particles | emitters | geometry | triangles | geometryMemory | lights | decals | havokTriCost)" } } },
+									{ "engine", json{ { "type", "boolean" }, { "description", "budget scope=ref: also run the engine's own profiler on the same 3D and compare per count (one-off check: that code changes game state)" } } },
 								} },
 			};
 			return inspect;
