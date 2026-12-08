@@ -192,6 +192,23 @@ namespace dvb::CaptureBurstLogic
 		}
 	}
 
+	FixedStepLogic::Owner FixedStepOwner(State a_state, bool a_dispatched, long a_sinceDispatchMs, long a_timeoutMs)
+	{
+		constexpr long kTimedOutHoldFactor = 2;
+		if (!a_dispatched)
+			return FixedStepLogic::Owner::kRunning;
+		switch (a_state) {
+		case State::kRunning:
+			return FixedStepLogic::Owner::kRunning;
+		case State::kTimeout:
+			return a_sinceDispatchMs <= a_timeoutMs * kTimedOutHoldFactor ? FixedStepLogic::Owner::kRunning : FixedStepLogic::Owner::kAbandoned;
+		case State::kDone:
+		case State::kFailed:
+			break;
+		}
+		return FixedStepLogic::Owner::kFinished;
+	}
+
 	bool IsBurstFrame(std::string_view a_name, std::string_view a_prefix, int a_count)
 	{
 		constexpr std::size_t      kIndexDigits = 4;

@@ -15,20 +15,29 @@ namespace dvb::FixedStepLogic
 		float previous{ 0.0f };
 	};
 
+	enum class Owner
+	{
+		kRunning,    // still needs the fixed step
+		kFinished,   // done with it
+		kAbandoned,  // gave up waiting on it: frames it still produces are not fixed
+	};
+
 	enum class Action
 	{
 		kHold,     // the owner still runs and the clamp is still ours
 		kRestore,  // the owner finished: write previous back
+		kAbandon,  // the owner was abandoned: write previous back and say so
 		kLost,     // something else rewrote the clamp (a load, another mod): leave it and end the hold
 	};
 
-	/// What to do with a_lease this frame, given the live clamp and whether its owner still runs.
-	Action Decide(const Lease& a_lease, float a_current, bool a_ownerRunning);
+	/// What to do with a_lease this frame, given the live clamp and its owner's state.
+	Action Decide(const Lease& a_lease, float a_current, Owner a_owner);
 
 	enum class Outcome
 	{
 		kHolding,
 		kRestored,
+		kAbandoned,
 		kLost,
 	};
 

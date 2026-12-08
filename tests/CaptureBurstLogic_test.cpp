@@ -213,3 +213,14 @@ TEST_CASE("a fixed frame rate is optional and stays within its limits")
 	CHECK(!Parse(json{ { "count", 1 }, { "fixedFps", kMaxFixedFps + 1 } }, error).has_value());
 	CHECK(!Parse(json{ { "count", 1 }, { "fixedFps", 29.97 } }, error).has_value());
 }
+
+TEST_CASE("a burst keeps its fixed step until the provider finishes, past the reporting timeout for as long again")
+{
+	using dvb::FixedStepLogic::Owner;
+	CHECK(FixedStepOwner(State::kTimeout, false, 0, 100) == Owner::kRunning);
+	CHECK(FixedStepOwner(State::kRunning, true, 5000, 100) == Owner::kRunning);
+	CHECK(FixedStepOwner(State::kTimeout, true, 150, 100) == Owner::kRunning);
+	CHECK(FixedStepOwner(State::kTimeout, true, 201, 100) == Owner::kAbandoned);
+	CHECK(FixedStepOwner(State::kDone, true, 50, 100) == Owner::kFinished);
+	CHECK(FixedStepOwner(State::kFailed, true, 50, 100) == Owner::kFinished);
+}

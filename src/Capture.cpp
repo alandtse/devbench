@@ -558,21 +558,22 @@ namespace dvb::Capture
 
 		struct BurstRun
 		{
-			std::uint64_t               runId{ 0 };
-			std::string                 requestId;
-			std::string                 provider;
-			std::string                 outputDir;
-			std::string                 prefix;
-			std::string                 manifestPath;
-			int                         count{ 0 };
-			int                         everyNFrames{ 1 };
-			long                        timeoutMs{ 0 };
-			float                       timeScale{ 1.0f };
-			std::optional<int>          fixedFps;
-			std::optional<std::int64_t> providerRunId;
-			std::uint64_t               sinceSeq{ 0 };
-			steady_clock::time_point    started;
-			CaptureBurstLogic::RunState state;
+			std::uint64_t                           runId{ 0 };
+			std::string                             requestId;
+			std::string                             provider;
+			std::string                             outputDir;
+			std::string                             prefix;
+			std::string                             manifestPath;
+			int                                     count{ 0 };
+			int                                     everyNFrames{ 1 };
+			long                                    timeoutMs{ 0 };
+			float                                   timeScale{ 1.0f };
+			std::optional<int>                      fixedFps;
+			std::optional<std::int64_t>             providerRunId;
+			std::uint64_t                           sinceSeq{ 0 };
+			steady_clock::time_point                started;
+			std::optional<steady_clock::time_point> dispatched;
+			CaptureBurstLogic::RunState             state;
 		};
 
 		std::mutex                        g_burstLock;
@@ -580,6 +581,11 @@ namespace dvb::Capture
 		std::uint64_t                     g_burstSeq = 0;
 		constexpr std::uintmax_t          kMaxManifestBytes = 1u << 20;
 		constexpr std::size_t             kMaxRememberedBursts = 32;
+
+		long SinceDispatchMs(const BurstRun& a_run)
+		{
+			return a_run.dispatched ? static_cast<long>(duration_cast<milliseconds>(steady_clock::now() - *a_run.dispatched).count()) : 0;
+		}
 
 		void RefreshBurst(BurstRun& a_run)
 		{
@@ -589,12 +595,18 @@ namespace dvb::Capture
 					CaptureBurstLogic::ApplyEvent(a_run.state, a_run.requestId, ev.topic, ev.payload);
 				}
 			}
-			CaptureBurstLogic::ApplyTimeout(a_run.state, static_cast<long>(duration_cast<milliseconds>(steady_clock::now() - a_run.started).count()), a_run.timeoutMs);
+			if (a_run.dispatched)
+				CaptureBurstLogic::ApplyTimeout(a_run.state, SinceDispatchMs(a_run), a_run.timeoutMs);
 		}
 
 		bool BurstRunning(const BurstRun& a_run)
 		{
 			return a_run.state.state == CaptureBurstLogic::State::kRunning;
+		}
+
+		FixedStepLogic::Owner FixedStepOwner(const BurstRun& a_run)
+		{
+			return CaptureBurstLogic::FixedStepOwner(a_run.state.state, a_run.dispatched.has_value(), SinceDispatchMs(a_run), a_run.timeoutMs);
 		}
 
 		int CountWrittenFrames(const BurstRun& a_run)
@@ -697,10 +709,15 @@ namespace dvb::Capture
 						const std::lock_guard lock(g_burstLock);
 						const auto            found = g_bursts.find(runId);
 						if (found == g_bursts.end())
-							return false;
+							return FixedStepLogic::Owner::kAbandoned;
 						RefreshBurst(found->second);
-						return BurstRunning(found->second);
+						return FixedStepOwner(found->second);
 					});
+				}
+				{
+					const std::lock_guard lock(g_burstLock);
+					if (const auto found = g_bursts.find(runId); found != g_bursts.end())
+						found->second.dispatched = steady_clock::now();
 				}
 				const json queued = entry->handler(providerArgs, a_ctx);
 				if (queued.contains("error"))
@@ -787,7 +804,7 @@ namespace dvb::Capture
 			if (run.fixedFps) {
 				out["fixedFps"] = *run.fixedFps;
 				if (const auto outcome = FixedStep::OutcomeOf(run.requestId))
-					out["fixedStep"] = std::string(FixedStepLogic::OutcomeName(*outcome, BurstRunning(run)));
+					out["fixedStep"] = std::string(FixedStepLogic::OutcomeName(*outcome, FixedStepOwner(run) == FixedStepLogic::Owner::kRunning));
 			}
 			if (run.providerRunId)
 				out["providerRunId"] = *run.providerRunId;
@@ -1091,8 +1108,10 @@ namespace dvb::Capture
 			"advances game time by exactly 1/fixedFps per frame for the burst, whatever the frame takes "
 			"to render (the engine's own fixed-timestep clamp, as iFPSClamp sets it), so two runs land "
 			"on the same game moments; the clamp it replaced is put back when the burst ends, unless "
-			"something else rewrote it first. status reports 'fixedStep' (holding | restoring | restored | lost: a "
-			"load or another mod changed the clamp mid-burst, so later frames are not fixed).";
+			"something else rewrote it first. A burst that times out keeps the step for as long again in case the provider "
+			"is still capturing. status reports 'fixedStep' (holding | restoring | restored | abandoned: the provider "
+			"had still not finished, so the step was put back and any later frames are not fixed | lost: a load or "
+			"another mod changed the clamp mid-burst, so later frames are not fixed).";
 		d.readOnly = false;
 		json kinds = json::array({ "auto", "native", "providers", "extensions" });
 		for (const auto& k : ToolExtensions::Keys("capture"))

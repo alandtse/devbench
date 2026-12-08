@@ -12,11 +12,19 @@ namespace dvb::FixedStepLogic
 		return a_fps > 0 ? kMsPerSecond / static_cast<float>(a_fps) : 0.0f;
 	}
 
-	Action Decide(const Lease& a_lease, float a_current, bool a_ownerRunning)
+	Action Decide(const Lease& a_lease, float a_current, Owner a_owner)
 	{
 		if (a_current != a_lease.ours)
 			return Action::kLost;
-		return a_ownerRunning ? Action::kHold : Action::kRestore;
+		switch (a_owner) {
+		case Owner::kRunning:
+			return Action::kHold;
+		case Owner::kAbandoned:
+			return Action::kAbandon;
+		case Owner::kFinished:
+			break;
+		}
+		return Action::kRestore;
 	}
 
 	std::string_view OutcomeName(Outcome a_outcome, bool a_ownerRunning)
@@ -26,6 +34,8 @@ namespace dvb::FixedStepLogic
 			return a_ownerRunning ? "holding" : "restoring";
 		case Outcome::kRestored:
 			return "restored";
+		case Outcome::kAbandoned:
+			return "abandoned";
 		case Outcome::kLost:
 			return "lost";
 		}

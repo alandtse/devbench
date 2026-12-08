@@ -77,10 +77,10 @@ namespace dvb::GameClock
 		g_lastWall = now;
 		g_lastFrame = frame;
 
-		const auto*   timer = RE::BSTimer::GetSingleton();
-		const double  deltaMs = FrameDeltaMs(wallDeltaMs, frames, timer ? static_cast<double>(timer->clamp) : 0.0);
+		const auto*      timer = RE::BSTimer::GetSingleton();
+		const FrameDelta delta = FrameDeltaMs(wallDeltaMs, frames, timer ? static_cast<double>(timer->clamp) : 0.0);
 		const Integrator next = Integrate(Integrator{ g_gameMs.load(std::memory_order_relaxed) },
-			deltaMs, static_cast<double>(RE::BSTimer::QGlobalTimeMultiplier()), kMaxFrameDeltaMs);
+			delta.ms, static_cast<double>(RE::BSTimer::QGlobalTimeMultiplier()), delta.maxMs);
 		g_gameMs.store(next.gameMs, std::memory_order_release);
 
 		TimeScaleControl::Reconcile();

@@ -2,7 +2,9 @@
 
 #include "Json.h"
 
+#include "FixedStepLogic.h"
 #include <cstdint>
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -82,6 +84,10 @@ namespace dvb::CaptureBurstLogic
 
 	/// A burst still running at a_elapsedMs past its timeout becomes a timeout.
 	void ApplyTimeout(RunState& a_run, long a_elapsedMs, long a_timeoutMs);
+
+	/// Whether a burst still needs its fixed step. Before dispatch and while running it does; past the reporting
+	/// timeout the provider may still be capturing, so it keeps the step for as long again, then is abandoned.
+	FixedStepLogic::Owner FixedStepOwner(State a_state, bool a_dispatched, long a_sinceDispatchMs, long a_timeoutMs);
 
 	json StatusJson(const RunState& a_run);
 }
