@@ -1221,7 +1221,8 @@ namespace dvb
 				}
 				if (auto* node = const_cast<RE::NiAVObject*>(object)->AsNode()) {
 					auto& children = node->GetChildren();
-					for (auto i = children.size(); i > 0; --i)
+					// free_idx(), not size(): size() skips null slots, so indexing up to it misses the children after one.
+					for (auto i = children.free_idx(); i > 0; --i)
 						if (const auto& child = children[i - 1])
 							stack.push_back({ child.get(), name ? name : "", depth + 1 });
 				}
@@ -1251,7 +1252,7 @@ namespace dvb
 				}
 				if (auto* node = const_cast<RE::NiAVObject*>(object)->AsNode()) {
 					auto& children = node->GetChildren();
-					for (auto i = children.size(); i > 0; --i)
+					for (auto i = children.free_idx(); i > 0; --i)
 						if (const auto& child = children[i - 1])
 							stack.push_back(child.get());
 				}
@@ -1276,7 +1277,7 @@ namespace dvb
 					a_out.push_back(light);
 				if (auto* node = const_cast<RE::NiAVObject*>(object)->AsNode()) {
 					auto& children = node->GetChildren();
-					for (auto i = children.size(); i > 0; --i)
+					for (auto i = children.free_idx(); i > 0; --i)
 						if (const auto& child = children[i - 1])
 							stack.push_back(child.get());
 				}
