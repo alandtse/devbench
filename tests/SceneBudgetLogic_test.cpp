@@ -138,3 +138,63 @@ TEST_CASE("budget assessment flags counts over their cap and ms over the frame a
 	CHECK(!noMax.contains("maxMsPerFrame"));
 	CHECK(!noMax["categories"]["lights"].contains("cap"));
 }
+
+TEST_CASE("budget snapshots are disabled unless requested")
+{
+	SnapshotRequest request;
+	std::string     error;
+	CHECK(ParseSnapshotRequest(json::object(), request, error));
+	CHECK(!request.enabled);
+	CHECK(ParseSnapshotRequest(json{ { "budgetSnapshots", false } }, request, error));
+	CHECK(!request.enabled);
+	CHECK(ParseSnapshotRequest(json{ { "budgetSnapshots", true } }, request, error));
+	CHECK(request.enabled);
+	CHECK(request.top == kDefaultSnapshotRefs);
+	CHECK(request.top == 10);
+}
+
+TEST_CASE("budget snapshot top is an integer 0..50 read only when snapshots are on")
+{
+	SnapshotRequest request;
+	std::string     error;
+	CHECK(ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", 0 } }, request, error));
+	CHECK(request.top == 0);
+	CHECK(ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", 50 } }, request, error));
+	CHECK(request.top == 50);
+	CHECK(ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", 7 } }, request, error));
+	CHECK(request.top == 7);
+	CHECK(ParseSnapshotRequest(json::parse(R"({"budgetSnapshots": true, "budgetTop": 9})"), request, error));
+	CHECK(request.top == 9);
+
+	CHECK(!ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", 51 } }, request, error));
+	CHECK(error.find("budgetTop") != std::string::npos);
+	CHECK(!ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", -1 } }, request, error));
+	CHECK(error.find("budgetTop") != std::string::npos);
+	CHECK(!ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", 2.5 } }, request, error));
+	CHECK(error.find("budgetTop") != std::string::npos);
+	CHECK(!ParseSnapshotRequest(json{ { "budgetSnapshots", true }, { "budgetTop", "3" } }, request, error));
+	CHECK(error.find("budgetTop") != std::string::npos);
+
+	CHECK(ParseSnapshotRequest(json{ { "budgetSnapshots", false }, { "budgetTop", 51 } }, request, error));
+	CHECK(!request.enabled);
+}
+
+TEST_CASE("budget snapshots reject a non-boolean flag")
+{
+	SnapshotRequest request;
+	std::string     error;
+	CHECK(!ParseSnapshotRequest(json{ { "budgetSnapshots", "true" } }, request, error));
+	CHECK(error.find("budgetSnapshots") != std::string::npos);
+	CHECK(!ParseSnapshotRequest(json{ { "budgetSnapshots", 1 } }, request, error));
+	CHECK(error.find("budgetSnapshots") != std::string::npos);
+}
+
+TEST_CASE("budget snapshot step reads the player cell's budget")
+{
+	const json step = SnapshotStep("cp1", 7);
+	CHECK(step["tool"] == "inspect");
+	CHECK(step["label"] == "budget:cp1");
+	CHECK(step["args"]["kind"] == "budget");
+	CHECK(step["args"]["scope"] == "cell");
+	CHECK(step["args"]["limit"] == 7);
+}

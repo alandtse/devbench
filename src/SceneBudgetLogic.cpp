@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <format>
 #include <string>
 
 namespace dvb::SceneBudgetLogic
@@ -139,5 +140,39 @@ namespace dvb::SceneBudgetLogic
 				return a.counts[i] > b.counts[i];
 			return a.label < b.label;
 		});
+	}
+
+	bool ParseSnapshotRequest(const json& a_args, SnapshotRequest& a_out, std::string& a_error)
+	{
+		a_out = SnapshotRequest{};
+		if (const auto it = a_args.find("budgetSnapshots"); it != a_args.end()) {
+			if (!it->is_boolean()) {
+				a_error = "replay: 'budgetSnapshots' must be a boolean";
+				return false;
+			}
+			a_out.enabled = it->get<bool>();
+		}
+		if (!a_out.enabled)
+			return true;
+
+		const auto top = a_args.find("budgetTop");
+		if (top == a_args.end())
+			return true;
+		const auto value = top->is_number_integer() ? top->get<std::int64_t>() : -1;
+		if (value < 0 || value > static_cast<std::int64_t>(kMaxSnapshotRefs)) {
+			a_error = std::format("replay: 'budgetTop' must be an integer 0..{}", kMaxSnapshotRefs);
+			return false;
+		}
+		a_out.top = static_cast<std::size_t>(value);
+		return true;
+	}
+
+	json SnapshotStep(std::string_view a_checkpointId, std::size_t a_top)
+	{
+		return json{
+			{ "tool", "inspect" },
+			{ "label", "budget:" + std::string(a_checkpointId) },
+			{ "args", json{ { "kind", "budget" }, { "scope", "cell" }, { "limit", a_top } } },
+		};
 	}
 }

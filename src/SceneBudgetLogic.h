@@ -101,4 +101,20 @@ namespace dvb::SceneBudgetLogic
 
 	/// { categories: { <slot>: { count, cap?, overCap?, ms? } }, estimatedMs, maxMsPerFrame?, overMs? } for a_slots.
 	json Assess(const Counts& a_counts, const std::vector<Slot>& a_slots, const Limits& a_limits, std::optional<double> a_maxMs);
+
+	inline constexpr std::size_t kDefaultSnapshotRefs = 10;
+	inline constexpr std::size_t kMaxSnapshotRefs = 50;
+
+	/// What replay's budgetSnapshots/budgetTop ask for; top is how many of the costliest references each snapshot lists.
+	struct SnapshotRequest
+	{
+		bool        enabled = false;
+		std::size_t top = kDefaultSnapshotRefs;
+	};
+
+	/// Reads replay's budgetSnapshots/budgetTop; false with a_error naming the bad argument and its range.
+	bool ParseSnapshotRequest(const json& a_args, SnapshotRequest& a_out, std::string& a_error);
+
+	/// The inspect kind=budget scope=cell step that snapshots a checkpoint's cell, listing a_top costliest references.
+	json SnapshotStep(std::string_view a_checkpointId, std::size_t a_top);
 }
