@@ -212,3 +212,22 @@ TEST_CASE("a release still needs one more push even though nothing is leased any
 	CHECK(*reconciler.Reconcile(2) == 1.0F);
 	CHECK(!reconciler.Pending());
 }
+
+TEST_CASE("a fixed-timestep clamp advances the clock by whole frames, not wall time")
+{
+	using dvb::GameClock::FrameDeltaMs;
+	CHECK(FrameDeltaMs(16.0, 1, 0.0).ms == 16.0);
+	CHECK(FrameDeltaMs(16.0, 1, 0.0).maxMs == dvb::GameClock::kMaxFrameDeltaMs);
+	CHECK(FrameDeltaMs(90.0, 1, 1000.0 / 30.0).ms == 1000.0 / 30.0);
+	CHECK(FrameDeltaMs(5.0, 3, 20.0).ms == 60.0);
+	CHECK(FrameDeltaMs(16.0, 0, 20.0).ms == 16.0);
+}
+
+TEST_CASE("frames under a fixed step are integrated in full, past the wall hitch cap")
+{
+	using dvb::GameClock::FrameDeltaMs;
+	const auto delta = FrameDeltaMs(40.0, 6, 50.0);
+	CHECK(Integrate(Integrator{ 0.0 }, delta.ms, 1.0, delta.maxMs).gameMs == 300.0);
+	const auto hitch = FrameDeltaMs(900.0, 6, 0.0);
+	CHECK(Integrate(Integrator{ 0.0 }, hitch.ms, 1.0, hitch.maxMs).gameMs == dvb::GameClock::kMaxFrameDeltaMs);
+}

@@ -2,7 +2,9 @@
 
 #include "Json.h"
 
+#include "FixedStepLogic.h"
 #include <cstdint>
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,6 +15,8 @@ namespace dvb::CaptureBurstLogic
 	inline constexpr int  kMaxCount = 240;
 	inline constexpr int  kMaxEveryNFrames = 600;
 	inline constexpr long kMaxTimeoutMs = 600000;
+	inline constexpr int  kMinFixedFps = 20;
+	inline constexpr int  kMaxFixedFps = 240;
 
 	struct Subrect
 	{
@@ -29,6 +33,7 @@ namespace dvb::CaptureBurstLogic
 		bool                   excludeUi{ true };
 		std::optional<Subrect> subrect;
 		long                   timeoutMs{ 0 };
+		std::optional<int>     fixedFps;
 	};
 
 	/// Validates a `capture action='burst'` request. Nullopt with a_error set when a field is missing, not of its type, or
@@ -79,6 +84,10 @@ namespace dvb::CaptureBurstLogic
 
 	/// A burst still running at a_elapsedMs past its timeout becomes a timeout.
 	void ApplyTimeout(RunState& a_run, long a_elapsedMs, long a_timeoutMs);
+
+	/// Whether a burst still needs its fixed step. Before dispatch and while running it does; past the reporting
+	/// timeout the provider may still be capturing, so it keeps the step for as long again, then is abandoned.
+	FixedStepLogic::Owner FixedStepOwner(State a_state, bool a_dispatched, long a_sinceDispatchMs, long a_timeoutMs);
 
 	json StatusJson(const RunState& a_run);
 }

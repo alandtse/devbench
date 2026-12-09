@@ -3,6 +3,7 @@
 #include "CaptureBurstLogic.h"
 #include "Config.h"
 #include "EventBus.h"
+#include "FixedStep.h"
 #include "GameState.h"
 #include "MainThread.h"
 #include "Ssim.h"
@@ -557,20 +558,22 @@ namespace dvb::Capture
 
 		struct BurstRun
 		{
-			std::uint64_t               runId{ 0 };
-			std::string                 requestId;
-			std::string                 provider;
-			std::string                 outputDir;
-			std::string                 prefix;
-			std::string                 manifestPath;
-			int                         count{ 0 };
-			int                         everyNFrames{ 1 };
-			long                        timeoutMs{ 0 };
-			float                       timeScale{ 1.0f };
-			std::optional<std::int64_t> providerRunId;
-			std::uint64_t               sinceSeq{ 0 };
-			steady_clock::time_point    started;
-			CaptureBurstLogic::RunState state;
+			std::uint64_t                           runId{ 0 };
+			std::string                             requestId;
+			std::string                             provider;
+			std::string                             outputDir;
+			std::string                             prefix;
+			std::string                             manifestPath;
+			int                                     count{ 0 };
+			int                                     everyNFrames{ 1 };
+			long                                    timeoutMs{ 0 };
+			float                                   timeScale{ 1.0f };
+			std::optional<int>                      fixedFps;
+			std::optional<std::int64_t>             providerRunId;
+			std::uint64_t                           sinceSeq{ 0 };
+			steady_clock::time_point                started;
+			std::optional<steady_clock::time_point> dispatched;
+			CaptureBurstLogic::RunState             state;
 		};
 
 		std::mutex                        g_burstLock;
@@ -578,6 +581,11 @@ namespace dvb::Capture
 		std::uint64_t                     g_burstSeq = 0;
 		constexpr std::uintmax_t          kMaxManifestBytes = 1u << 20;
 		constexpr std::size_t             kMaxRememberedBursts = 32;
+
+		long SinceDispatchMs(const BurstRun& a_run)
+		{
+			return a_run.dispatched ? static_cast<long>(duration_cast<milliseconds>(steady_clock::now() - *a_run.dispatched).count()) : 0;
+		}
 
 		void RefreshBurst(BurstRun& a_run)
 		{
@@ -587,12 +595,18 @@ namespace dvb::Capture
 					CaptureBurstLogic::ApplyEvent(a_run.state, a_run.requestId, ev.topic, ev.payload);
 				}
 			}
-			CaptureBurstLogic::ApplyTimeout(a_run.state, static_cast<long>(duration_cast<milliseconds>(steady_clock::now() - a_run.started).count()), a_run.timeoutMs);
+			if (a_run.dispatched)
+				CaptureBurstLogic::ApplyTimeout(a_run.state, SinceDispatchMs(a_run), a_run.timeoutMs);
 		}
 
 		bool BurstRunning(const BurstRun& a_run)
 		{
 			return a_run.state.state == CaptureBurstLogic::State::kRunning;
+		}
+
+		FixedStepLogic::Owner FixedStepOwner(const BurstRun& a_run)
+		{
+			return CaptureBurstLogic::FixedStepOwner(a_run.state.state, a_run.dispatched.has_value(), SinceDispatchMs(a_run), a_run.timeoutMs);
 		}
 
 		int CountWrittenFrames(const BurstRun& a_run)
@@ -656,6 +670,7 @@ namespace dvb::Capture
 			run.everyNFrames = request->everyNFrames;
 			run.timeoutMs = request->timeoutMs;
 			run.timeScale = TimeScaleControl::Effective();
+			run.fixedFps = request->fixedFps;
 
 			json providerArgs{
 				{ "action", "burst" },
@@ -689,12 +704,28 @@ namespace dvb::Capture
 
 			std::optional<std::int64_t> providerRunId;
 			try {
+				if (run.fixedFps) {
+					FixedStep::Begin(*run.fixedFps, run.requestId, [runId] {
+						const std::lock_guard lock(g_burstLock);
+						const auto            found = g_bursts.find(runId);
+						if (found == g_bursts.end())
+							return FixedStepLogic::Owner::kAbandoned;
+						RefreshBurst(found->second);
+						return FixedStepOwner(found->second);
+					});
+				}
+				{
+					const std::lock_guard lock(g_burstLock);
+					if (const auto found = g_bursts.find(runId); found != g_bursts.end())
+						found->second.dispatched = steady_clock::now();
+				}
 				const json queued = entry->handler(providerArgs, a_ctx);
 				if (queued.contains("error"))
 					throw ToolError(502, queued.value("error", std::string("capture provider refused the burst")));
 				if (queued.contains("runId") && queued["runId"].is_number_integer())
 					providerRunId = queued["runId"].get<std::int64_t>();
 			} catch (...) {
+				FixedStep::Cancel(run.requestId);
 				const std::lock_guard lock(g_burstLock);
 				g_bursts.erase(runId);
 				throw;
@@ -712,6 +743,8 @@ namespace dvb::Capture
 				{ "timeoutMs", run.timeoutMs },
 				{ "timeScale", run.timeScale },
 			};
+			if (run.fixedFps)
+				out["fixedFps"] = *run.fixedFps;
 			if (providerRunId)
 				out["providerRunId"] = *providerRunId;
 			out["runId"] = runId;
@@ -740,6 +773,8 @@ namespace dvb::Capture
 			if (!manifest.is_object())
 				return json{ { "manifestNote", "the manifest is not a JSON object; read it from manifestPath" } };
 			manifest["timeScale"] = a_run.timeScale;
+			if (a_run.fixedFps)
+				manifest["fixedFps"] = *a_run.fixedFps;
 			return json{ { "manifest", std::move(manifest) } };
 		}
 
@@ -766,6 +801,11 @@ namespace dvb::Capture
 			out["count"] = run.count;
 			out["everyNFrames"] = run.everyNFrames;
 			out["timeScale"] = run.timeScale;
+			if (run.fixedFps) {
+				out["fixedFps"] = *run.fixedFps;
+				if (const auto outcome = FixedStep::OutcomeOf(run.requestId))
+					out["fixedStep"] = std::string(FixedStepLogic::OutcomeName(*outcome, FixedStepOwner(run) == FixedStepLogic::Owner::kRunning));
+			}
 			if (run.providerRunId)
 				out["providerRunId"] = *run.providerRunId;
 			out["elapsedMs"] = duration_cast<milliseconds>(steady_clock::now() - run.started).count();
@@ -1064,7 +1104,14 @@ namespace dvb::Capture
 			"for. gameTimeMs is the provider's accumulated engine frame delta, which may not follow "
 			"the time scale; check it before using it for playback speed. A burst that has not "
 			"finished within timeoutMs (default 5 s plus 500 ms per presented frame) reports "
-			"timeout, and a ready event that arrives later still turns it to done.";
+			"timeout, and a ready event that arrives later still turns it to done. 'fixedFps' (20..240) "
+			"advances game time by exactly 1/fixedFps per frame for the burst, whatever the frame takes "
+			"to render (the engine's own fixed-timestep clamp, as iFPSClamp sets it), so two runs land "
+			"on the same game moments; the clamp it replaced is put back when the burst ends, unless "
+			"something else rewrote it first. A burst that times out keeps the step for as long again in case the provider "
+			"is still capturing. status reports 'fixedStep' (holding | restoring | restored | abandoned: the provider "
+			"had still not finished, so the step was put back and any later frames are not fixed | lost: a load or "
+			"another mod changed the clamp mid-burst, so later frames are not fixed).";
 		d.readOnly = false;
 		json kinds = json::array({ "auto", "native", "providers", "extensions" });
 		for (const auto& k : ToolExtensions::Keys("capture"))
@@ -1076,6 +1123,7 @@ namespace dvb::Capture
 								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capture", "screenshot", "burst", "status" }) }, { "description", "capture (default, one frame) | burst (a PNG sequence through the provider) | status (a burst's progress, by runId)" } } },
 								{ "count", json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 240 }, { "description", "burst: frames to capture (required)" } } },
 								{ "everyNFrames", json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 600 }, { "description", "burst: capture every Nth presented engine frame (default 1); not game time, so it does not follow the time scale" } } },
+								{ "fixedFps", json{ { "type", "integer" }, { "minimum", CaptureBurstLogic::kMinFixedFps }, { "maximum", CaptureBurstLogic::kMaxFixedFps }, { "description", "burst: advance game time by exactly 1/fixedFps per frame while it runs, so runs line up frame for frame (default: the game's normal variable step)" } } },
 								{ "runId", json{ { "type", "integer" }, { "description", "status: the runId a burst returned" } } },
 								{ "checkpointId", json{ { "type", "string" }, { "description", "file stem and correlation key (default shot_<epoch ms>_<n>; use the returned checkpointId or path); a burst's frames are <checkpointId>_NNNN.png" } } },
 								{ "recording", json{ { "type", "string" }, { "description", "recording file stem, for correlation (default 'adhoc')" } } },

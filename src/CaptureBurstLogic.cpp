@@ -80,6 +80,12 @@ namespace dvb::CaptureBurstLogic
 		}
 		if (!IntField(a_args, "count", 1, kMaxCount, request.count, a_error) || !IntField(a_args, "everyNFrames", 1, kMaxEveryNFrames, request.everyNFrames, a_error))
 			return std::nullopt;
+		if (a_args.contains("fixedFps")) {
+			int fps = 0;
+			if (!IntField(a_args, "fixedFps", kMinFixedFps, kMaxFixedFps, fps, a_error))
+				return std::nullopt;
+			request.fixedFps = fps;
+		}
 
 		if (const auto it = a_args.find("excludeUi"); it != a_args.end()) {
 			if (!it->is_boolean()) {
@@ -184,6 +190,23 @@ namespace dvb::CaptureBurstLogic
 			a_run.state = State::kTimeout;
 			a_run.error = "timed out waiting for the capture provider to finish the burst";
 		}
+	}
+
+	FixedStepLogic::Owner FixedStepOwner(State a_state, bool a_dispatched, long a_sinceDispatchMs, long a_timeoutMs)
+	{
+		constexpr long kTimedOutHoldFactor = 2;
+		if (!a_dispatched)
+			return FixedStepLogic::Owner::kRunning;
+		switch (a_state) {
+		case State::kRunning:
+			return FixedStepLogic::Owner::kRunning;
+		case State::kTimeout:
+			return a_sinceDispatchMs <= a_timeoutMs * kTimedOutHoldFactor ? FixedStepLogic::Owner::kRunning : FixedStepLogic::Owner::kAbandoned;
+		case State::kDone:
+		case State::kFailed:
+			break;
+		}
+		return FixedStepLogic::Owner::kFinished;
 	}
 
 	bool IsBurstFrame(std::string_view a_name, std::string_view a_prefix, int a_count)

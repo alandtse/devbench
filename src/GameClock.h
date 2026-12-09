@@ -34,6 +34,24 @@ namespace dvb::GameClock
 		return { a_state.gameMs + delta * multiplier };
 	}
 
+	struct FrameDelta
+	{
+		double ms = 0.0;
+		double maxMs = kMaxFrameDeltaMs;
+	};
+
+	// Pure: the wall ms one tick stands for, and the most of it Integrate may take. While the engine's fixed-timestep
+	// clamp is set (devbench's fixedFps, or the player's iFPSClamp) each frame advances exactly a_clampMs whatever it
+	// took, so a tick covers a_frames of those in full; only a wall delta can be a hitch to cap.
+	inline FrameDelta FrameDeltaMs(double a_wallDeltaMs, int a_frames, double a_clampMs)
+	{
+		if (a_clampMs > 0.0 && a_frames > 0) {
+			const double ms = a_clampMs * a_frames;
+			return { ms, ms };
+		}
+		return { a_wallDeltaMs, kMaxFrameDeltaMs };
+	}
+
 	// Game ms accumulated so far, readable from any thread. Only differences are meaningful;
 	// the origin is arbitrary.
 	double Now();

@@ -1,5 +1,6 @@
 #include "GameClock.h"
 
+#include "FixedStep.h"
 #include "GameState.h"
 #include "TimeScaleControl.h"
 
@@ -72,14 +73,18 @@ namespace dvb::GameClock
 		if (SameFrame(frame))
 			return;
 		const double wallDeltaMs = std::chrono::duration<double, std::milli>(now - g_lastWall).count();
+		const int    frames = frame >= 0 && g_lastFrame >= 0 ? frame - g_lastFrame : 1;
 		g_lastWall = now;
 		g_lastFrame = frame;
 
+		const auto*      timer = RE::BSTimer::GetSingleton();
+		const FrameDelta delta = FrameDeltaMs(wallDeltaMs, frames, timer ? static_cast<double>(timer->clamp) : 0.0);
 		const Integrator next = Integrate(Integrator{ g_gameMs.load(std::memory_order_relaxed) },
-			wallDeltaMs, static_cast<double>(RE::BSTimer::QGlobalTimeMultiplier()), kMaxFrameDeltaMs);
+			delta.ms, static_cast<double>(RE::BSTimer::QGlobalTimeMultiplier()), delta.maxMs);
 		g_gameMs.store(next.gameMs, std::memory_order_release);
 
 		TimeScaleControl::Reconcile();
+		FixedStep::Reconcile();
 	}
 
 	void Engage()
