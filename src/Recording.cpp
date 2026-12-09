@@ -9,6 +9,7 @@
 #include "NodeRecordingLogic.h"
 #include "RecordingActivity.h"
 #include "ReplayTrajectory.h"
+#include "SceneBudgetLogic.h"
 #include "TimeScaleControl.h"
 #include "ToolExtensions.h"
 #include "ToolRegistry.h"
@@ -1295,7 +1296,8 @@ namespace dvb::Recording
 		// args), not something the step list can do reliably (a console `tm` toggle leaks HUD-
 		// hidden state on any aborted step).
 		void AppendCheckpointSteps(json& a_steps, const json& a_cp, const json& a_cap,
-			const std::string& a_recordingStem, const json& a_args, long a_cumMs, long a_defaultSettleMs)
+			const std::string& a_recordingStem, const json& a_args, long a_cumMs,
+			const SceneBudgetLogic::SnapshotRequest& a_snapshots, long a_defaultSettleMs)
 		{
 			// waitUntil FIRST so a transient menu (a loading spinner, a fading message box) can
 			// clear within its timeout; assert only fails the checkpoint if it's STILL blocked
@@ -1355,6 +1357,8 @@ namespace dvb::Recording
 				}
 			}
 			a_steps.push_back(json{ { "tool", "capture" }, { "args", std::move(capArgs) } });
+			if (a_snapshots.enabled)
+				a_steps.push_back(SceneBudgetLogic::SnapshotStep(a_cp.at("id").get<std::string>(), a_snapshots.top));
 		}
 	}
 
@@ -1454,6 +1458,10 @@ namespace dvb::Recording
 		const bool force = a_args.value("force", false);
 
 		const bool captureCheckpoints = a_args.value("captureCheckpoints", true);
+
+		SceneBudgetLogic::SnapshotRequest snapshotRequest;
+		if (std::string error; !SceneBudgetLogic::ParseSnapshotRequest(a_args, snapshotRequest, error))
+			throw ToolError(400, error);
 
 		// Runtime gate: a flat setpos/setangle recording gives non-comparable frames on VR (HMD
 		// drives pitch + culling), and a VR recording won't drive a flat game. Abort on a runtime
@@ -1642,7 +1650,7 @@ namespace dvb::Recording
 				}
 			}
 			while (cpIdx < checkpoints.size() && checkpoints[cpIdx].value("atMs", 0LL) <= cumMs)
-				AppendCheckpointSteps(steps, checkpoints[cpIdx++], captureCap, recordingStem, a_args, cumMs, g_captureSettleMs);
+				AppendCheckpointSteps(steps, checkpoints[cpIdx++], captureCap, recordingStem, a_args, cumMs, snapshotRequest, g_captureSettleMs);
 		}
 		// A main-menu/new-game trace may have no player trajectory for its opening portion. Keep the
 		// scenario alive until the atomic VR stream finishes instead of immediately cleaning it up.
@@ -1653,7 +1661,7 @@ namespace dvb::Recording
 		}
 		// Checkpoints anchored past the end of the trajectory still fire, at the end.
 		while (cpIdx < checkpoints.size())
-			AppendCheckpointSteps(steps, checkpoints[cpIdx++], captureCap, recordingStem, a_args, cumMs, g_captureSettleMs);
+			AppendCheckpointSteps(steps, checkpoints[cpIdx++], captureCap, recordingStem, a_args, cumMs, snapshotRequest, g_captureSettleMs);
 
 		// Return the steps plus the effective coupling so the caller can surface what it
 		// actually did (which tier ran, whether the consumer overrode the producer's signal).

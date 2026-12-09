@@ -4155,7 +4155,8 @@ namespace dvb
 			"captureCheckpoints:false to replay the same recording as a plain trajectory-only run "
 			"instead — checkpoints are skipped entirely (no capture provider required, nothing "
 			"captured), so one recording can serve as both a general tour and a visual-review run "
-			"depending on the call. Pass 'goldens' to also get "
+			"depending on the call. budgetSnapshots:true adds an inspect kind=budget scope=cell step after each checkpoint's capture, labelled "
+			"budget:<checkpointId>, listing the budgetTop (default 10) costliest references. Pass 'goldens' to also get "
 			"an inline SSIM verdict per checkpoint: {\"<checkpointId>\": {golden, threshold?, "
 			"regions?}}; a checkpoint with no matching entry is captured but not scored. The "
 			"result's top-level 'checkpoints' array rolls up every capture step into "
@@ -4189,6 +4190,8 @@ namespace dvb
 								{ "replayInputs", json{ { "type", "boolean" }, { "description", "replay: run the atomic OpenVR HMD+both-controller stream and interleave keyboard transitions (default true); false replays pose/commands only" } } },
 								{ "variant", json{ { "type", "string" }, { "description", "replay: tag for any meta.checkpoints captures, for correlation (default 'default')" } } },
 								{ "captureCheckpoints", json{ { "type", "boolean" }, { "description", "replay: expand meta.checkpoints into capture steps (default true) — pass false for a plain trajectory-only replay of a checkpoint-bearing recording (no provider required, nothing captured)" } } },
+								{ "budgetSnapshots", json{ { "type", "boolean" }, { "description", "replay: append an inspect kind=budget scope=cell step after each checkpoint's capture (default false)" } } },
+								{ "budgetTop", json{ { "type", "integer" }, { "minimum", 0 }, { "maximum", SceneBudgetLogic::kMaxSnapshotRefs }, { "description", "replay with budgetSnapshots: how many of the costliest references each snapshot lists (default 10)" } } },
 								{ "goldens", json{ { "type", "object" }, { "description", "replay: per-checkpoint SSIM comparison config, keyed by checkpoint id — {\"<id>\": {golden, threshold?, regions?}} — see the `capture` tool. Never stored in the recording itself; supply it fresh per replay so the same recording can check against different variants' goldens." } } },
 								{ "coupling", json{ { "type", "string" }, { "enum", json::array({ "anchored", "cell", "worldspace" }) }, { "description", "replay: override the recipe's coupling tier — run looser than the producer signaled (worldspace skips the scene restore)" } } },
 								{ "force", json{ { "type", "boolean" }, { "description", "replay: proceed even if the scene doesn't match the recording — report the mismatch as a warning instead of aborting (default false)" } } },
