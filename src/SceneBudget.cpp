@@ -55,7 +55,28 @@ namespace dvb::SceneBudget
 			return type == RE::FormType::NPC || type == RE::FormType::LeveledNPC;
 		}
 
-		bool CountReferenceRootStopsDescent(RE::NiAVObject* a_object, bool a_isWalkRoot, Counts& a_counts)
+		bool HasControllersInSubtree(RE::NiAVObject* a_root)
+		{
+			std::vector<RE::NiAVObject*> stack{ a_root };
+			std::size_t                  seen = 0;
+			while (!stack.empty() && seen++ < kMaxNodesGuard) {
+				auto* object = stack.back();
+				stack.pop_back();
+				if (!object)
+					continue;
+				if (object->GetControllers())
+					return true;
+				if (auto* node = object->AsNode()) {
+					auto& children = node->GetChildren();
+					for (auto i = children.free_idx(); i > 0; --i)
+						if (const auto& child = children[i - 1])
+							stack.push_back(child.get());
+				}
+			}
+			return false;
+		}
+
+		bool CountReferenceRootStopsDescent(RE::NiAVObject* a_object, bool a_isWalkRoot, Counts& a_counts, Traversal& a_traversal)
 		{
 			auto* ref = a_object->AsFadeNode() ? OwnUserDataWithoutParentFallback(a_object) : nullptr;
 			if (!ref)
@@ -63,6 +84,14 @@ namespace dvb::SceneBudget
 			auto* base = ref->GetBaseObject();
 			if (base && base->IsMarker())
 				return false;
+			++At(a_counts, Slot::kRefs);
+			if (HasControllersInSubtree(a_object)) {
+				++At(a_counts, Slot::kActiveRefs);
+				if (base && a_traversal.animatedBases.insert(base->GetFormID()).second)
+					++At(a_counts, Slot::kAnimatedObjects);
+			}
+			if (IsActorBase(base))
+				++At(a_counts, Slot::kActorRefs);
 			if (const auto* shape = OwnCollisionShape(a_object))
 				At(a_counts, Slot::kHavokTriCost) += CollisionCost(shape);
 			return !a_isWalkRoot && IsActorBase(base);
@@ -113,7 +142,7 @@ namespace dvb::SceneBudget
 
 			if (auto* light = netimmerse_cast<RE::NiLight*>(object); light && a_isActiveLight(light))
 				++At(counts, Slot::kLights);
-			if (CountReferenceRootStopsDescent(object, object == a_root, counts))
+			if (CountReferenceRootStopsDescent(object, object == a_root, counts, a_traversal))
 				continue;
 
 			if (auto* node = object->AsNode()) {
@@ -129,5 +158,34 @@ namespace dvb::SceneBudget
 		if (!stack.empty())
 			a_traversal.complete = false;
 		return counts;
+	}
+
+	namespace
+	{
+		RE::Setting* FindSetting(const std::string& a_name)
+		{
+			auto* ini = a_name.empty() ? nullptr : RE::INISettingCollection::GetSingleton();
+			return ini ? ini->GetSetting(a_name) : nullptr;
+		}
+	}
+
+	SceneBudgetLogic::Limits ReadLimits(bool a_interior)
+	{
+		SceneBudgetLogic::Limits limits{};
+		for (std::size_t i = 0; i < SceneBudgetLogic::kSlotCount; ++i) {
+			const auto slot = static_cast<Slot>(i);
+			if (auto* cap = FindSetting(SceneBudgetLogic::CapSetting(slot, a_interior)))
+				limits[i].cap = cap->GetUnsignedInteger();
+			if (auto* cost = FindSetting(SceneBudgetLogic::MsCostSetting(slot)))
+				limits[i].msEach = SceneBudgetLogic::FloatAsDecimal(cost->GetFloat());
+		}
+		return limits;
+	}
+
+	std::optional<double> ReadMaxMs()
+	{
+		if (auto* max = FindSetting(std::string(SceneBudgetLogic::kMaxMsSetting)))
+			return SceneBudgetLogic::FloatAsDecimal(max->GetFloat());
+		return std::nullopt;
 	}
 }

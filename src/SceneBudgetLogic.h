@@ -74,4 +74,31 @@ namespace dvb::SceneBudgetLogic
 
 	/// Highest a_sort first, ties by label, so the same cell always yields the same order before a limit.
 	void OrderByCost(std::vector<RefTotal>& a_refs, Slot a_sort);
+
+	/// The engine's per-frame ms allowance for a scene.
+	inline constexpr std::string_view kMaxMsSetting = "fMaxMsUsagePerFrame:BudgetCaps";
+
+	/// The [BudgetCaps] cap of a_slot, e.g. "uTriangleCountInterior:BudgetCaps".
+	std::string CapSetting(Slot a_slot, bool a_interior);
+
+	/// The [BudgetCaps] ms cost of one a_slot item, e.g. "fMsTriangleCount:BudgetCaps"; "" for the memory slots, which
+	/// have a cap but no cost.
+	std::string MsCostSetting(Slot a_slot);
+
+	/// A slot's live [BudgetCaps] values; nullopt when the setting is missing.
+	struct Limit
+	{
+		std::optional<double> cap;
+		std::optional<double> msEach;
+	};
+	using Limits = std::array<Limit, kSlotCount>;
+
+	/// a_value as the decimal it was written as (0.021f reads 0.021, not 0.0209999993), for INI floats shown in JSON.
+	double FloatAsDecimal(float a_value);
+
+	/// Sum of count * ms cost over every slot that has a cost, as the engine's EstimateCellBudgetCost adds it.
+	double EstimatedMs(const Counts& a_counts, const Limits& a_limits);
+
+	/// { categories: { <slot>: { count, cap?, overCap?, ms? } }, estimatedMs, maxMsPerFrame?, overMs? } for a_slots.
+	json Assess(const Counts& a_counts, const std::vector<Slot>& a_slots, const Limits& a_limits, std::optional<double> a_maxMs);
 }

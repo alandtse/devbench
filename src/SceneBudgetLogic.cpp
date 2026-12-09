@@ -1,6 +1,9 @@
 #include "SceneBudgetLogic.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <string>
 
 namespace dvb::SceneBudgetLogic
 {
@@ -12,6 +15,80 @@ namespace dvb::SceneBudgetLogic
 			"water", "geometryMemory", "textureMemory", "waterMemory",
 			"lights", "lightExcessGeometry", "decals", "havokTriCost"
 		};
+
+		constexpr std::array<std::string_view, kSlotCount> kSettingStems{
+			"RefCount", "ActorRefCount", "ActiveRefCount", "AnimatedObjectsCount",
+			"ParticlesCount", "EmittersCount", "GeometryCount", "TriangleCount",
+			"WaterCount", "GeometryMemory", "TextureMemory", "WaterMemory",
+			"LightCount", "LightExcessGeometry", "DecalCount", "HavokTriCount"
+		};
+
+		constexpr std::string_view kSettingSection = ":BudgetCaps";
+
+		constexpr double kNanosecondsPerMs = 1e6;
+
+		double RoundToNanoseconds(double a_ms) { return std::round(a_ms * kNanosecondsPerMs) / kNanosecondsPerMs; }
+
+		bool IsMemorySlot(Slot a_slot)
+		{
+			return a_slot == Slot::kGeometryMemory || a_slot == Slot::kTextureMemory || a_slot == Slot::kWaterMemory;
+		}
+	}
+
+	std::string CapSetting(Slot a_slot, bool a_interior)
+	{
+		const auto i = static_cast<std::size_t>(a_slot);
+		if (i >= kSlotCount)
+			return {};
+		return std::string("u").append(kSettingStems[i]).append(a_interior ? "Interior" : "").append(kSettingSection);
+	}
+
+	std::string MsCostSetting(Slot a_slot)
+	{
+		const auto i = static_cast<std::size_t>(a_slot);
+		if (i >= kSlotCount || IsMemorySlot(a_slot))
+			return {};
+		return std::string("fMs").append(kSettingStems[i]).append(kSettingSection);
+	}
+
+	double FloatAsDecimal(float a_value)
+	{
+		char       buffer[32];
+		const auto result = std::to_chars(buffer, buffer + sizeof(buffer), a_value);
+		return result.ec == std::errc{} ? std::stod(std::string(buffer, result.ptr)) : static_cast<double>(a_value);
+	}
+
+	double EstimatedMs(const Counts& a_counts, const Limits& a_limits)
+	{
+		double ms = 0.0;
+		for (std::size_t i = 0; i < kSlotCount; ++i)
+			if (a_limits[i].msEach)
+				ms += static_cast<double>(a_counts[i]) * *a_limits[i].msEach;
+		return RoundToNanoseconds(ms);
+	}
+
+	json Assess(const Counts& a_counts, const std::vector<Slot>& a_slots, const Limits& a_limits, std::optional<double> a_maxMs)
+	{
+		json categories = json::object();
+		for (const auto slot : a_slots) {
+			const auto  i = static_cast<std::size_t>(slot);
+			const auto& limit = a_limits[i];
+			json        entry{ { "count", a_counts[i] } };
+			if (limit.cap) {
+				entry["cap"] = *limit.cap;
+				entry["overCap"] = static_cast<double>(a_counts[i]) > *limit.cap;
+			}
+			if (limit.msEach)
+				entry["ms"] = RoundToNanoseconds(static_cast<double>(a_counts[i]) * *limit.msEach);
+			categories[std::string(SlotName(slot))] = std::move(entry);
+		}
+		const double ms = EstimatedMs(a_counts, a_limits);
+		json         out{ { "categories", std::move(categories) }, { "estimatedMs", ms } };
+		if (a_maxMs) {
+			out["maxMsPerFrame"] = *a_maxMs;
+			out["overMs"] = ms > *a_maxMs;
+		}
+		return out;
 	}
 
 	std::string_view SlotName(Slot a_slot)
@@ -22,7 +99,7 @@ namespace dvb::SceneBudgetLogic
 
 	const std::vector<Slot>& MeasuredSlots()
 	{
-		static const std::vector<Slot> slots{ Slot::kParticles, Slot::kEmitters, Slot::kGeometry, Slot::kTriangles,
+		static const std::vector<Slot> slots{ Slot::kRefs, Slot::kActorRefs, Slot::kActiveRefs, Slot::kAnimatedObjects, Slot::kParticles, Slot::kEmitters, Slot::kGeometry, Slot::kTriangles,
 			Slot::kGeometryMemory, Slot::kLights, Slot::kDecals, Slot::kHavokTriCost };
 		return slots;
 	}
