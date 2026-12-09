@@ -1,4 +1,5 @@
 #include "SceneBudgetLogic.h"
+#include "RoundLogic.h"
 
 #include <algorithm>
 #include <charconv>
@@ -25,10 +26,6 @@ namespace dvb::SceneBudgetLogic
 		};
 
 		constexpr std::string_view kSettingSection = ":BudgetCaps";
-
-		constexpr double kNanosecondsPerMs = 1e6;
-
-		double RoundToNanoseconds(double a_ms) { return std::round(a_ms * kNanosecondsPerMs) / kNanosecondsPerMs; }
 
 		bool IsMemorySlot(Slot a_slot)
 		{
@@ -65,7 +62,7 @@ namespace dvb::SceneBudgetLogic
 		for (std::size_t i = 0; i < kSlotCount; ++i)
 			if (a_limits[i].msEach)
 				ms += static_cast<double>(a_counts[i]) * *a_limits[i].msEach;
-		return RoundToNanoseconds(ms);
+		return RoundTo<6>(ms);
 	}
 
 	json Assess(const Counts& a_counts, const std::vector<Slot>& a_slots, const Limits& a_limits, std::optional<double> a_maxMs)
@@ -80,7 +77,7 @@ namespace dvb::SceneBudgetLogic
 				entry["overCap"] = static_cast<double>(a_counts[i]) > *limit.cap;
 			}
 			if (limit.msEach)
-				entry["ms"] = RoundToNanoseconds(static_cast<double>(a_counts[i]) * *limit.msEach);
+				entry["ms"] = RoundTo<6>(static_cast<double>(a_counts[i]) * *limit.msEach);
 			categories[std::string(SlotName(slot))] = std::move(entry);
 		}
 		const double ms = EstimatedMs(a_counts, a_limits);

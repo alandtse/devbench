@@ -9,6 +9,7 @@
 #include "NodeRecordingLogic.h"
 #include "RecordingActivity.h"
 #include "ReplayTrajectory.h"
+#include "RoundLogic.h"
 #include "SceneBudgetLogic.h"
 #include "TimeScaleControl.h"
 #include "ToolExtensions.h"
@@ -647,23 +648,21 @@ namespace dvb::Recording
 				// One compact pose row per changed sample; a bare wait for a run of identical
 				// (standing-still) samples. Store the 2-decimal values the setpos/setangle replay
 				// uses, so the row carries no precision the replay would drop anyway.
-				const auto                  r2 = [](double v) { return std::round(v * 100.0) / 100.0; };
 				const std::array<double, 5> pose{
-					r2(s.value("x", 0.0)),
-					r2(s.value("y", 0.0)),
-					r2(s.value("z", 0.0)),
-					r2(s.value("angleZ", 0.0) * kRadToDeg),
-					r2(s.value("angleX", 0.0) * kRadToDeg),  // pitch
+					RoundTo<2>(s.value("x", 0.0)),
+					RoundTo<2>(s.value("y", 0.0)),
+					RoundTo<2>(s.value("z", 0.0)),
+					RoundTo<2>(s.value("angleZ", 0.0) * kRadToDeg),
+					RoundTo<2>(s.value("angleX", 0.0) * kRadToDeg),  // pitch
 				};
 				// Tracked independently of pose so a head-turn-only sample still gets a row.
 				bool                        haveThisCam = s.contains("camX") && s.contains("camPitch");
-				const auto                  roundToFourDecimals = [](double v) { return std::round(v * 10000.0) / 10000.0; };
 				const std::array<double, 5> camPose{
-					roundToFourDecimals(s.value("camX", 0.0)),
-					roundToFourDecimals(s.value("camY", 0.0)),
-					roundToFourDecimals(s.value("camZ", 0.0)),
-					roundToFourDecimals(s.value("camPitch", 0.0)),
-					roundToFourDecimals(s.value("camYaw", 0.0)),
+					RoundTo<4>(s.value("camX", 0.0)),
+					RoundTo<4>(s.value("camY", 0.0)),
+					RoundTo<4>(s.value("camZ", 0.0)),
+					RoundTo<4>(s.value("camPitch", 0.0)),
+					RoundTo<4>(s.value("camYaw", 0.0)),
 				};
 				const bool camChanged = haveThisCam && (!haveCamPose || camPose != lastCamPose);
 				const long waitMs = (tMs > 0 && prevTMs >= 0) ? std::max(1L, tMs - prevTMs) : a_rec.intervalMs;

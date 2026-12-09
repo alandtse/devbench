@@ -1,4 +1,5 @@
 #include "ReachLogic.h"
+#include "RoundLogic.h"
 
 #include <algorithm>
 #include <array>
@@ -491,17 +492,16 @@ namespace dvb::ReachLogic
 
 	json ProgressJson(const Progress& a_progress)
 	{
-		const auto round2 = [](double a_value) { return std::round(a_value * 100.0) / 100.0; };
-		const auto vecJson = [&round2](const Vec3& a_v) {
-			return json::array({ round2(a_v.x), round2(a_v.y), round2(a_v.z) });
+		const auto vecJson = [](const Vec3& a_v) {
+			return json::array({ RoundTo<2>(a_v.x), RoundTo<2>(a_v.y), RoundTo<2>(a_v.z) });
 		};
-		const auto handJson = [&round2, &vecJson](const HandProgress& a_hand) {
+		const auto handJson = [&vecJson](const HandProgress& a_hand) {
 			json result;
 			result["hand"] = vecJson(a_hand.hand);
 			result["node"] = vecJson(a_hand.node);
 			result["error"] = vecJson(a_hand.error);
-			result["errorDistance"] = round2(Norm(a_hand.error));
-			result["handToNode"] = round2(Distance(a_hand.hand, a_hand.node));
+			result["errorDistance"] = RoundTo<2>(Norm(a_hand.error));
+			result["handToNode"] = RoundTo<2>(Distance(a_hand.hand, a_hand.node));
 			return result;
 		};
 		json result;
@@ -515,7 +515,7 @@ namespace dvb::ReachLogic
 		}
 		if (a_progress.left || a_progress.right) {
 			const double worst = std::max(a_progress.left ? Norm(a_progress.left->error) : 0.0, a_progress.right ? Norm(a_progress.right->error) : 0.0);
-			result["worstErrorDistance"] = round2(worst);
+			result["worstErrorDistance"] = RoundTo<2>(worst);
 		}
 		if (!a_progress.error.empty()) {
 			result["error"] = a_progress.error;
