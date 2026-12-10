@@ -223,7 +223,6 @@ def test_call_bogus_function_errors(client, papyrus):
 
 @pytest.mark.requires_player
 def test_call_malformed_self_errors(client, papyrus):
-    # A non-string form threw a json type_error out of the main-thread task: a CTD.
     require_enum(papyrus, "action", "call")
     status, body = client.call(
         "papyrus",

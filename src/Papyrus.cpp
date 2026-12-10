@@ -657,8 +657,6 @@ namespace dvb::Papyrus
 				} catch (const ToolError& e) {
 					fail(e.code, e.what());
 				} catch (const std::exception& e) {
-					// Anything else escaping a main-thread task ends the game: a malformed
-					// request (a non-string "form" makes json throw) is a 400 like any other.
 					fail(400, e.what());
 				}
 			});
