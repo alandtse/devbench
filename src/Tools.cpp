@@ -2283,6 +2283,9 @@ namespace dvb
 						}
 					}
 					out["orbit"] = OrbitJson();
+					out["worldFov"] = cam->GetRuntimeData2().worldFOV;
+					if (const auto* ui = RE::UI::GetSingleton())
+						out["showMenus"] = ui->IsShowingMenus();
 					if (cam->cameraRoot) {
 						const auto& t = cam->cameraRoot->world.translate;
 						out["camX"] = t.x;
@@ -3859,10 +3862,10 @@ namespace dvb
 		camera.name = "camera";
 		camera.description =
 			"Read or set the player camera. action='get' (default) returns { pov, freeCam, camX, "
-			"camY, camZ, camPitch, camYaw, camAngles, stateId, freeCamBackend, freeCamOwned, orbit } (plus thirdPersonState: heading, zoom "
+			"camY, camZ, camPitch, camYaw, camAngles, stateId, freeCamBackend, freeCamOwned, showMenus, worldFov, orbit } (plus thirdPersonState: heading, zoom "
 			"and offsets, while in third person) read live on the main thread, where pov is first | "
 			"third | vanity | other. stateId is the runtime-specific CameraState value; interpret it "
-			"with freeCamBackend. action='setPov' applies a switch (param 'pov': first | third "
+			"with freeCamBackend. showMenus is what the console's tm toggles; worldFov is the world field of view in degrees. action='setPov' applies a switch (param 'pov': first | third "
 			"| vanity) on the main thread and returns { pov: <applied>, requestedPov } read back "
 			"the same tick — Skyrim's idle-vanity timer can still override it a few ticks later "
 			"while the player is stationary, so poll action='get' if you need certainty after "
