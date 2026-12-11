@@ -656,6 +656,8 @@ namespace dvb::Papyrus
 					state->filledNames = std::move(names);
 				} catch (const ToolError& e) {
 					fail(e.code, e.what());
+				} catch (const std::exception& e) {
+					fail(400, e.what());
 				}
 			});
 
