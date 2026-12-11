@@ -25,11 +25,12 @@ def test_get_reports_menu_visibility(client, tool_schema):
     require_tool(tool_schema, "camera")
     before = client.ok("camera", {"action": "get"})["showMenus"]
     assert isinstance(before, bool), before
-    client.ok("console", {"command": "tm"})
     try:
+        client.ok("console", {"command": "tm"})
         assert wait_for(client, "showMenus", lambda v: v is not before) is not before
     finally:
-        client.ok("console", {"command": "tm"})
+        if client.ok("camera", {"action": "get"})["showMenus"] is not before:
+            client.ok("console", {"command": "tm"})
     assert wait_for(client, "showMenus", lambda v: v is before) is before
 
 
@@ -37,8 +38,8 @@ def test_get_reports_world_fov(client, tool_schema):
     require_tool(tool_schema, "camera")
     before = client.ok("camera", {"action": "get"})["worldFov"]
     target = 60.5 if before > 70 else 80.5
-    client.ok("console", {"command": f"fov {target}"})
     try:
+        client.ok("console", {"command": f"fov {target}"})
         assert wait_for(client, "worldFov", lambda v: abs(v - target) < 0.01) == pytest.approx(target, abs=0.01)
     finally:
         client.ok("console", {"command": f"fov {before}"})
