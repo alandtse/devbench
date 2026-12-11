@@ -3391,8 +3391,9 @@ namespace dvb
 				"'ray' → casts Havok rays through the loaded world: { count, rays:[{ hit, point, distance, formId, model, skipped, "
 				"exhausted }] }, one per 'rays' entry, with the first collision from the ray's start (formId and model are null for a "
 				"hit without a reference, e.g. terrain). Hits on 'ignore' references are stepped past, at most 8 per result, and counted "
-				"in skipped; exhausted=true means that limit was reached, so what lies beyond is unknown. Only collision is seen, "
-				"not effects, grass or LOD. "
+				"in skipped; exhausted=true means that limit was reached, so what lies beyond is unknown. After an ignored hit a cast "
+				"resumes 1 unit further, after a hit listed by 'repeat' 2 units, so a second surface closer than that is missed. Only "
+				"collision is seen, not effects, grass or LOD. "
 				"'draws' → what the frames since the counting window began drew, per frame: { frames, seconds, fps, "
 				"frameMs (Present to Present), gpu:{timed, framesTimed, framesLost, frameMs}, passes:[{pass (main|sunShadows|spotShadows|"
 				"pointShadows), objects, objectsByShader (SetupGeometry calls per BSShader type); shadow passes add renders, "
@@ -3453,7 +3454,7 @@ namespace dvb
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
 									{ "rays", json{ { "type", "array" }, { "items", json{ { "type", "array" }, { "items", json{ { "type", "number" } } } } }, { "description", "ray: [[fx,fy,fz,tx,ty,tz], ...] in world units, at most 8192 rays, coordinates within +-1e7; with 'around': points [x,y,z]" } } },
 									{ "ignore", json{ { "type", "array" }, { "items", json{ { "type", "string" } } }, { "description", "ray: references to step past (FormID or EditorID); one that does not resolve is refused (400)" } } },
-									{ "repeat", json{ { "type", "integer" }, { "description", "ray: go on past each hit and list up to this many (1..32, default 1). Above 1 each ray's result is an array, shorter or empty when nothing more is hit; rays x repeat is at most 65536" } } },
+									{ "repeat", json{ { "type", "integer" }, { "description", "ray: go on past each hit and list up to this many (1..32, default 1), resuming 2 units past each. Above 1 each ray's result is an array of results (or of values, with 'fields'), shorter or empty when nothing more is hit; rays x repeat is at most 65536" } } },
 									{ "around", json{ { "type", "object" }, { "description", "ray: { n, length } casts n (1..64) horizontal rays of that length from each point, the i-th toward 2*pi*i/n clockwise from +y; results are n per point, in that order" } } },
 									{ "fields", json{ { "type", "array" }, { "items", json{ { "type", "string" } } }, { "description", "ray: answer with one array per named field instead of one object per ray: hit, blocked (hit or exhausted), distance, z, point, formId, model, skipped, exhausted" } } },
 									{ "sort", json{ { "type", "string" }, { "description", "budget scope=cell: the count to rank refs by (default triangles; refs | actorRefs | activeRefs | animatedObjects | particles | emitters | geometry | triangles | geometryMemory | lights | decals | havokTriCost)" } } },
