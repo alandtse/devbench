@@ -28,7 +28,8 @@ def anim_events(client, since: int, form_id: str, seconds: float, first_only: bo
     found: list[dict] = []
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
-        since, events = events_since(client, since)
+        _, events = events_since(client, since)
+        since = max((e["seq"] for e in events), default=since)
         found += [e["data"] for e in events if e["topic"] == "anim.event" and e["data"]["formId"] == form_id]
         if found and first_only:
             break

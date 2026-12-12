@@ -113,8 +113,9 @@ namespace dvb::AnimEvents
 			"Publish an actor's animation graph events on the event bus as topic 'anim.event' { formId, graph, tag, payload, ms }: "
 			"clip annotations such as weaponSwing, preHitFrame, HitFrame and footsteps, and state events. action='watch' starts "
 			"them for an actor reference (formId), 'unwatch' stops them; a graph rebuilt by a 3D reload or the actor's deletion "
-			"stops them too. Each event is stamped with the frame it fired in, so a scenario step { waitFor: { topic: "
-			"'anim.event', match: { formId, tag } }, pollMs: 1 } reacts within a frame. graph is the graph's index: the player has "
+			"stops them too. Each event carries the frame it fired in. A scenario step { waitFor: { topic: 'anim.event', match: "
+			"{ formId, tag } } } checks the bus every pollMs (default 100 ms), so pollMs: 1 lets the next step follow the event "
+			"closely. graph is the graph's index: the player has "
 			"a first- and a third-person graph, and the reply's activeGraph is the one in use. ms is the wall clock in milliseconds.";
 		anim.inputSchema = json{
 			{ "type", "object" },
