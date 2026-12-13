@@ -497,6 +497,8 @@ namespace dvb::tools
 				if (FilesLogic::IsOwnSettings(file, host::DataDir()))
 					throw ToolError(403, "files: '" + relative + "' is devbench's own settings, which files only reads");
 				const bool existed = std::filesystem::exists(file, ec);
+				if (existed && !a_args.value("overwrite", false))
+					throw ToolError(409, "files: '" + relative + "' exists; pass overwrite=true to replace it");
 				std::filesystem::create_directories(file.parent_path(), ec);
 				if (ec)
 					throw ToolError(500, "files: cannot create the folder of '" + relative + "': " + ec.message());
@@ -521,6 +523,8 @@ namespace dvb::tools
 					throw ToolError(409, "files: '" + relative + "' is not a file; only a file is deleted");
 				if (FilesLogic::IsOwnSettings(file, host::DataDir()))
 					throw ToolError(403, "files: '" + relative + "' is devbench's own settings, which files only reads");
+				if (!a_args.value("confirm", false))
+					throw ToolError(400, "files: a delete needs confirm=true");
 				if (!std::filesystem::remove(file, ec) || ec)
 					throw ToolError(500, "files: cannot delete '" + relative + "': " + ec.message());
 				dlog::info("files: deleted {} '{}'", rootName, relative);
@@ -654,9 +658,10 @@ namespace dvb::tools
 				"fails partway adds 'incomplete' and 'reason'. 'read' returns "
 				"{ path, bytes, modifiedMs, encoding, content }: 'text' (default) for UTF-8, 'base64' "
 				"for any bytes, so a backup round-trips exactly. 'write' creates or replaces the file "
-				"and its folders from 'content' in 'encoding', and says whether it 'created' it; it "
-				"never writes native code (.dll, .exe, .asi, .bat, .cmd, .ps1, or bytes starting 'MZ'). "
-				"'delete' removes one file; 'deleted' is false when there was none. Neither changes devbench's "
+				"and its folders from 'content' in 'encoding', and says whether it 'created' it (replacing "
+				"one that exists needs overwrite=true); it "
+				"never writes executable code (.dll, .exe, .asi, .pex, scripts, installers and the like, or bytes starting 'MZ'). "
+				"'delete' removes one file and needs confirm=true; 'deleted' is false when there was none. Neither changes devbench's "
 				"own config.json, runtime.json or mcp-bridge.json. Files up to 16 MB. "
 				"Runs on the listener thread, so it answers at the main menu and while the game is "
 				"stalled.";
@@ -666,6 +671,8 @@ namespace dvb::tools
 									{ "action", json{ { "type", "string" }, { "enum", json::array({ "list", "read", "write", "delete" }) } } },
 									{ "root", json{ { "type", "string" }, { "enum", json::array({ "data", "mygames" }) } } },
 									{ "path", json{ { "type", "string" }, { "description", "relative to the root; list: a glob, e.g. 'MCM/Settings/*.ini' or 'Mods_Config/**'" } } },
+									{ "overwrite", json{ { "type", "boolean" }, { "description", "write: replace a file that exists" } } },
+									{ "confirm", json{ { "type", "boolean" }, { "description", "delete: must be true" } } },
 									{ "content", json{ { "type", "string" }, { "description", "write: the file's content, in 'encoding'" } } },
 									{ "encoding", json{ { "type", "string" }, { "enum", json::array({ "text", "base64" }) }, { "description", "read, write: default 'text' (UTF-8)" } } } } },
 				{ "required", json::array({ "action", "root", "path" }) }

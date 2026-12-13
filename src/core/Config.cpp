@@ -49,6 +49,7 @@ namespace dvb
 				{ "stallWatchdogMs", a_cfg.stallWatchdogMs },
 				{ "allowMemoryWrites", a_cfg.allowMemoryWrites },
 				{ "strictToolArgs", a_cfg.strictToolArgs },
+				{ "allowedOrigins", a_cfg.allowedOrigins },
 				{ "alwaysActive", a_cfg.alwaysActive },
 				{ "disableVanityCamera", a_cfg.disableVanityCamera },
 				{ "autoDismissMenus", a_cfg.autoDismissMenus },
@@ -144,6 +145,7 @@ namespace dvb
 			cfg.stallWatchdogMs = j.value("stallWatchdogMs", cfg.stallWatchdogMs);
 			cfg.allowMemoryWrites = j.value("allowMemoryWrites", cfg.allowMemoryWrites);
 			cfg.strictToolArgs = j.value("strictToolArgs", cfg.strictToolArgs);
+			cfg.allowedOrigins = j.value("allowedOrigins", cfg.allowedOrigins);
 			if (const auto it = j.find("alwaysActive"); it != j.end() && it->is_boolean())
 				cfg.alwaysActive = it->get<bool>();
 			cfg.disableVanityCamera = j.value("disableVanityCamera", cfg.disableVanityCamera);
@@ -159,7 +161,7 @@ namespace dvb
 				"recordIntervalMs", "autoRunPath", "autoRunRestoreScene", "loadSettleMs",
 				"couplingAnchorMs", "couplingCellMs", "cleanTransition", "cleanTransitionCell",
 				"captureDir", "captureScanDirs", "captureTimeoutMs", "captureSettleMs",
-				"stallWatchdogMs", "allowMemoryWrites", "strictToolArgs", "alwaysActive",
+				"stallWatchdogMs", "allowMemoryWrites", "strictToolArgs", "allowedOrigins", "alwaysActive",
 				"disableVanityCamera", "autoDismissMenus"
 			};
 			const bool complete = std::all_of(std::begin(kKeys), std::end(kKeys),

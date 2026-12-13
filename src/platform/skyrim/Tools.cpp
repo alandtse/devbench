@@ -28,6 +28,7 @@
 #include "core/DifficultyLogic.h"
 #include "core/DrawStatsLogic.h"
 #include "core/EventBus.h"
+#include "core/FilesLogic.h"
 #include "core/FormSearchLogic.h"
 #include "core/GameState.h"
 #include "core/GameText.h"
@@ -255,8 +256,11 @@ namespace dvb
 		// bUseMyGamesDirectory=0 (saves under the install dir) isn't handled — pass `dir`.
 		fs::path ResolveSaveDir(const json& a_args)
 		{
-			if (const std::string dirArg = a_args.value("dir", std::string{}); !dirArg.empty())
+			if (const std::string dirArg = a_args.value("dir", std::string{}); !dirArg.empty()) {
+				if (FilesLogic::IsNetworkPath(dirArg))
+					throw ToolError(400, "game: 'dir' must be a local folder, not a network path");
 				return dirArg;
+			}
 			const auto logDir = SKSE::log::log_directory();
 			if (!logDir)
 				throw ToolError(500, "save directory unavailable (no log dir)");

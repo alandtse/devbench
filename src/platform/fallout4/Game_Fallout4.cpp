@@ -3,6 +3,7 @@
 #include "GameEvents_Fallout4.h"
 
 #include "core/ConsoleCaptureLogic.h"
+#include "core/FilesLogic.h"
 #include "core/Host.h"
 #include "core/Json.h"
 #include "core/MainThread.h"
@@ -37,8 +38,11 @@ namespace dvb
 		 */
 		fs::path SaveDir(const json& a_args)
 		{
-			if (const std::string dir = a_args.value("dir", std::string{}); !dir.empty())
+			if (const std::string dir = a_args.value("dir", std::string{}); !dir.empty()) {
+				if (FilesLogic::IsNetworkPath(dir))
+					throw ToolError(400, "game: 'dir' must be a local folder, not a network path");
 				return fs::path(reinterpret_cast<const char8_t*>(dir.c_str()));
+			}
 			const auto logDir = host::LogDir();
 			if (logDir.empty())
 				throw ToolError(500, "game: the save folder is unknown (no F4SE log folder)");

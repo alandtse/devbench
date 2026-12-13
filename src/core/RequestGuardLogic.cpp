@@ -39,22 +39,14 @@ namespace dvb::RequestGuardLogic
 		return (EqualsNoCase(name, "localhost") || name == "127.0.0.1") && IsPortSuffix(rest);
 	}
 
-	/// Whether an Origin header ("scheme://host[:port]") is a page served from loopback.
-	/// "null" (a sandboxed frame, a file:// page) is not.
-	bool IsLoopbackOrigin(std::string_view a_origin)
-	{
-		for (const std::string_view scheme : { "http://", "https://" })
-			if (a_origin.size() > scheme.size() && EqualsNoCase(a_origin.substr(0, scheme.size()), scheme))
-				return IsLoopbackHost(a_origin.substr(scheme.size()));
-		return false;
-	}
-
 	/// Why a request is refused, or empty when it is answered. A missing header passes:
 	/// browsers always send Host, and send Origin on every request that could change state.
-	std::string Refusal(std::optional<std::string_view> a_host, std::optional<std::string_view> a_origin)
+	/// A page is answered only when its Origin is listed, one served from loopback included.
+	std::string Refusal(std::optional<std::string_view> a_host, std::optional<std::string_view> a_origin,
+		std::span<const std::string> a_allowedOrigins)
 	{
-		if (a_origin && !IsLoopbackOrigin(*a_origin))
-			return "devbench answers no request from a web page that is not served from loopback (Origin: " + std::string(*a_origin) + ")";
+		if (a_origin && std::ranges::none_of(a_allowedOrigins, [&](const std::string& a_allowed) { return EqualsNoCase(a_allowed, *a_origin); }))
+			return "devbench answers no request from a web page whose origin is not in config.json's allowedOrigins (Origin: " + std::string(*a_origin) + ")";
 		if (a_host && !IsLoopbackHost(*a_host))
 			return "devbench answers only requests addressed to 127.0.0.1, localhost or [::1] (Host: " + std::string(*a_host) + ")";
 		return {};

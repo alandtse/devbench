@@ -122,3 +122,16 @@ TEST_CASE("rtti: memory that is not a polymorphic object is refused, not guessed
 	const auto leaf = std::make_unique<rtti_test::Leaf>();
 	CHECK(!dvb::mem::RttiClassName(Addr(leaf.get()) + 1).has_value());
 }
+
+TEST_CASE("memory: an address expression is refused past its nesting and length limits")
+{
+	std::uint64_t address = 0;
+	std::string   error;
+
+	CHECK(dvb::mem::ResolveAddress("0x10 + 8", address, error));
+	CHECK(address == 0x18);
+	CHECK(!dvb::mem::ResolveAddress(std::string(17, '['), address, error));
+	CHECK(error.find("nested") != std::string::npos);
+	CHECK(!dvb::mem::ResolveAddress(std::string(257, ' '), address, error));
+	CHECK(error.find("longer") != std::string::npos);
+}

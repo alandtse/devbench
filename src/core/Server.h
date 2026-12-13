@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/EventBus.h"
 #include "core/Json.h"
@@ -30,7 +31,9 @@ namespace dvb
 		Server& operator=(const Server&) = delete;
 
 		ToolRegistry& Tools() { return m_registry; }
-		EventBus&     Events() { return m_events; }
+		/// Web page origins the server answers; call before Start().
+		void      SetAllowedOrigins(std::vector<std::string> a_origins) { m_allowedOrigins = std::move(a_origins); }
+		EventBus& Events() { return m_events; }
 
 		/// Wire adapters and start listening (non-blocking). Idempotent.
 		bool Start();
@@ -40,6 +43,7 @@ namespace dvb
 	private:
 		std::string                  m_host;
 		int                          m_port;
+		std::vector<std::string>     m_allowedOrigins;
 		ToolRegistry                 m_registry;
 		EventBus                     m_events;
 		std::unique_ptr<mcp::server> m_mcp;

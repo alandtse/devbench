@@ -37,8 +37,9 @@ none or several; name a title then. A title must be one of the configured ones. 
 MO2's Run button does:
 
 - the current profile;
-- the executable's configured arguments, unless the request gives some (after `--` for the client). MO2 joins a
-  request's arguments with plain spaces, so the plugin quotes any with whitespace;
+- the executable's configured arguments, unless the request gives some (after `--` for the client), which is refused
+  until the plugin's `allow_arguments` setting is on in MO2's Settings → Plugins. MO2 joins a request's arguments with
+  plain spaces, so the plugin quotes any with whitespace;
 - the configured working directory, or else the binary's folder. MO2's `startApplication` leaves an empty one empty,
   and Fallout 4 VR started outside its folder fails to open `Data/F4SE/Plugins/version-1-2-72-0.csv` (BakaFramework's
   error box).

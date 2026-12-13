@@ -114,6 +114,7 @@ namespace
 				dvb::tools::RegisterCommonTools(g_server->Tools(), g_server->Events());
 				dvb::tools::SetAllowMemoryWrites(cfg.allowMemoryWrites);
 				g_server->Tools().SetStrictArgs(cfg.strictToolArgs);
+				g_server->SetAllowedOrigins(cfg.allowedOrigins);
 				dvb::RegisterCoreTools(g_server->Tools(), g_server->Events());
 				dvb::ModalWatch::Init(g_server->Tools(), g_server->Events(), cfg.autoDismissMenus);
 				dvb::Recording::SetLoadSettleMs(cfg.loadSettleMs);

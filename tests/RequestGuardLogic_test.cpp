@@ -2,6 +2,9 @@
 
 #include "core/RequestGuardLogic.h"
 
+#include <string>
+#include <vector>
+
 using namespace dvb::RequestGuardLogic;
 
 TEST_CASE("a loopback host is localhost, 127.0.0.1 or [::1], with or without a port")
@@ -22,24 +25,16 @@ TEST_CASE("a loopback host is localhost, 127.0.0.1 or [::1], with or without a p
 	CHECK(!IsLoopbackHost(""));
 }
 
-TEST_CASE("a loopback origin is a page served from loopback")
+TEST_CASE("a request is refused for a foreign Host or any unlisted Origin, and answered without either")
 {
-	CHECK(IsLoopbackOrigin("http://127.0.0.1:8931"));
-	CHECK(IsLoopbackOrigin("http://localhost:3000"));
-	CHECK(IsLoopbackOrigin("https://[::1]"));
-	CHECK(!IsLoopbackOrigin("https://evil.example"));
-	CHECK(!IsLoopbackOrigin("http://localhost.evil.example"));
-	CHECK(!IsLoopbackOrigin("null"));
-	CHECK(!IsLoopbackOrigin("file://"));
-	CHECK(!IsLoopbackOrigin("http://"));
-}
+	const std::vector<std::string> allowed{ "http://localhost:5173" };
 
-TEST_CASE("a request is refused for a foreign Origin or Host, and answered without either")
-{
-	CHECK(Refusal(std::nullopt, std::nullopt).empty());
-	CHECK(Refusal("127.0.0.1:8931", std::nullopt).empty());
-	CHECK(Refusal("127.0.0.1:8931", "http://localhost:3000").empty());
-	CHECK(!Refusal("127.0.0.1:8931", "https://evil.example").empty());
-	CHECK(!Refusal("127.0.0.1:8931", "null").empty());
-	CHECK(!Refusal("rebound.evil.example:8931", std::nullopt).empty());
+	CHECK(Refusal(std::nullopt, std::nullopt, {}).empty());
+	CHECK(Refusal("127.0.0.1:8931", std::nullopt, {}).empty());
+	CHECK(Refusal("127.0.0.1:8931", "http://LocalHost:5173", allowed).empty());
+	CHECK(!Refusal("127.0.0.1:8931", "http://localhost:5173", {}).empty());
+	CHECK(!Refusal("127.0.0.1:8931", "http://localhost:3000", allowed).empty());
+	CHECK(!Refusal("127.0.0.1:8931", "https://evil.example", allowed).empty());
+	CHECK(!Refusal("127.0.0.1:8931", "null", allowed).empty());
+	CHECK(!Refusal("rebound.evil.example:8931", std::nullopt, allowed).empty());
 }

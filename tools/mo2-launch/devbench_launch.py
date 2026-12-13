@@ -29,6 +29,7 @@ from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 
 LOG_PREFIX = "[devbench launch]"
 MAX_REQUEST_BYTES = 64 * 1024
+ALLOW_ARGS = "allow_arguments"
 # Binaries `run` starts when the request names no title.
 LOADER_BINARIES = {"f4se_loader.exe", "f4sevr_loader.exe", "skse64_loader.exe", "sksevr_loader.exe"}
 
@@ -97,7 +98,13 @@ class DevbenchLaunch(mobase.IPlugin):
         return mobase.VersionInfo(1, 0, 0, mobase.ReleaseType.FINAL)
 
     def settings(self) -> list:
-        return []
+        return [
+            mobase.PluginSetting(
+                ALLOW_ARGS,
+                "Let a launch request replace an executable's configured arguments",
+                False,
+            )
+        ]
 
     def _listen(self) -> None:
         """
@@ -279,6 +286,8 @@ class DevbenchLaunch(mobase.IPlugin):
                 return {"ok": False, "error": "'title' must be a non-empty string, or left out for the default"}
             if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
                 return {"ok": False, "error": "'args' must be a list of strings"}
+            if args and not self._organizer.pluginSetting(self.name(), ALLOW_ARGS):
+                return {"ok": False, "error": f"arguments are refused; turn on this plugin's {ALLOW_ARGS!r} setting in MO2"}
             if self._launching is not None:
                 return {
                     "ok": False,

@@ -102,10 +102,12 @@ TEST_CASE("UTF-8 text is told from other bytes")
 	CHECK(!IsUtf8("\xE2\x82"));      // cut short
 }
 
-TEST_CASE("native code is refused by its extension or its PE header")
+TEST_CASE("executable code is refused by its extension or its PE header")
 {
 	CHECK(ExecutableRefusal("FRIK.toml", "[General]\n").empty());
-	CHECK(ExecutableRefusal("Script.pex", "\xFA\x57\xC0\xDE").empty());
+	CHECK(!ExecutableRefusal("Script.PEX", "\xFA\x57\xC0\xDE").empty());
+	CHECK(!ExecutableRefusal("shortcut.lnk", "").empty());
+	CHECK(ExecutableRefusal("settings.json", "{}").empty());
 	CHECK(ExecutableRefusal("readme.dll.txt", "text").empty());
 	CHECK(!ExecutableRefusal("evil.dll", "").empty());
 	CHECK(!ExecutableRefusal("EVIL.DLL", "").empty());
@@ -114,6 +116,16 @@ TEST_CASE("native code is refused by its extension or its PE header")
 	CHECK(!ExecutableRefusal("loader.asi", "").empty());
 	CHECK(!ExecutableRefusal("run.ps1", "").empty());
 	CHECK(!ExecutableRefusal("innocent.ini", "MZ\x90\x00").empty());
+}
+
+TEST_CASE("a path that starts with two separators is a network path")
+{
+	CHECK(IsNetworkPath("\\\\host\\share"));
+	CHECK(IsNetworkPath("//host/share"));
+	CHECK(IsNetworkPath("\\/host"));
+	CHECK(!IsNetworkPath("C:\\Saves"));
+	CHECK(!IsNetworkPath("/Saves"));
+	CHECK(!IsNetworkPath(""));
 }
 
 TEST_CASE("base64 round-trips any bytes, with padding")

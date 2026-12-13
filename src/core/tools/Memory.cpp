@@ -115,12 +115,16 @@ namespace dvb::mem
 			return out;
 		}
 
+		constexpr std::size_t kMaxExprLength = 256;
+		constexpr int         kMaxExprDepth = 16;  // the parser recurses once per '['
+
 		struct ExprParser
 		{
 			std::string_view s;
 			std::size_t      i = 0;
 			bool             ok = true;
 			std::string      err;
+			int              depth = 0;
 
 			void Skip()
 			{
@@ -148,15 +152,21 @@ namespace dvb::mem
 				}
 
 				if (s[i] == '[') {
+					if (++depth > kMaxExprDepth) {
+						ok = false;
+						err = "more than " + std::to_string(kMaxExprDepth) + " nested '['";
+						return 0;
+					}
 					++i;
 					const std::uint64_t inner = Expr();
+					--depth;
+					if (!ok)
+						return 0;
 					if (!Match(']')) {
 						ok = false;
 						err = "missing ']'";
 						return 0;
 					}
-					if (!ok)
-						return 0;
 					std::uint64_t v = 0;
 					if (!SafeRead(reinterpret_cast<const void*>(inner), &v, sizeof(v))) {
 						ok = false;
@@ -283,6 +293,10 @@ namespace dvb::mem
 
 	bool ResolveAddress(std::string_view a_expr, std::uint64_t& a_out, std::string& a_error)
 	{
+		if (a_expr.size() > kMaxExprLength) {
+			a_error = "the address expression is longer than " + std::to_string(kMaxExprLength) + " characters";
+			return false;
+		}
 		ExprParser          p{ a_expr };
 		const std::uint64_t v = p.Expr();
 		if (!p.ok) {

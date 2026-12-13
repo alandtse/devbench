@@ -64,7 +64,7 @@ def read_text(bench: Devbench, root: str, path: str) -> str | None:
 def write_bytes(bench: Devbench, root: str, path: str, data: bytes) -> None:
     """Create or replace a file, and its folders, with data exactly."""
     content = base64.b64encode(data).decode("ascii")
-    bench.tool("files", action="write", root=root, path=path, encoding="base64", content=content)
+    bench.tool("files", action="write", root=root, path=path, encoding="base64", content=content, overwrite=True)
 
 
 def write_text(bench: Devbench, root: str, path: str, text: str) -> None:
@@ -74,7 +74,7 @@ def write_text(bench: Devbench, root: str, path: str, text: str) -> None:
 
 def delete_file(bench: Devbench, root: str, path: str) -> bool:
     """Delete a file; False when there was none."""
-    return bench.tool("files", action="delete", root=root, path=path)["deleted"]
+    return bench.tool("files", action="delete", root=root, path=path, confirm=True)["deleted"]
 
 
 def _key(root: str, path: str) -> tuple[str, str]:

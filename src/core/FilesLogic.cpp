@@ -177,13 +177,15 @@ namespace dvb::FilesLogic
 		return true;
 	}
 
-	/// Why a write is refused as native code, or empty when it is allowed: a name ending in an
+	/// Why a write is refused as executable code, or empty when it is allowed: a name ending in an
 	/// extension Windows or the script extender runs, or bytes that start with a PE header
 	/// ("MZ") whatever the name. Windows drops trailing dots and spaces from a file name, so
 	/// "x.dll." is x.dll and is refused too.
 	std::string ExecutableRefusal(std::string_view a_fileName, std::string_view a_content)
 	{
-		constexpr std::array<std::string_view, 6> kRefused{ ".dll", ".exe", ".asi", ".bat", ".cmd", ".ps1" };
+		constexpr std::array kRefused = std::to_array<std::string_view>({ ".dll", ".exe", ".asi", ".bat", ".cmd", ".ps1", ".pex", ".com",
+			".scr", ".pif", ".cpl", ".sys", ".ocx", ".jar", ".msi", ".msp", ".lnk", ".url", ".reg", ".vbs", ".vbe", ".js", ".jse",
+			".wsf", ".wsh", ".hta" });
 
 		auto name = a_fileName;
 		while (!name.empty() && (name.back() == '.' || name.back() == ' '))
@@ -196,6 +198,13 @@ namespace dvb::FilesLogic
 		if (a_content.starts_with("MZ"))
 			return "files: the content starts with a Windows executable header ('MZ'), which files never writes";
 		return {};
+	}
+
+	/// Whether a path starts with two separators, as a UNC path does: opening one sends the user's credentials to its host.
+	bool IsNetworkPath(std::string_view a_path)
+	{
+		const auto separator = [](char c) { return c == '/' || c == '\\'; };
+		return a_path.size() >= 2 && separator(a_path[0]) && separator(a_path[1]);
 	}
 
 	/// Whether a path is one of devbench's own settings files, which a caller could use to turn on a gated tool.

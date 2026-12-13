@@ -296,7 +296,7 @@ irm "http://127.0.0.1:8931/api/tool/files" -Method Post -Body '{"action":"list",
 
 # a backup that round-trips exactly, then the restore
 irm "http://127.0.0.1:8931/api/tool/files" -Method Post -Body '{"action":"read","root":"mygames","path":"FRIK_Config/FRIK.toml","encoding":"base64"}' -ContentType application/json
-irm "http://127.0.0.1:8931/api/tool/files" -Method Post -Body '{"action":"write","root":"mygames","path":"FRIK_Config/FRIK.toml","encoding":"base64","content":"..."}' -ContentType application/json
+irm "http://127.0.0.1:8931/api/tool/files" -Method Post -Body '{"action":"write","root":"mygames","path":"FRIK_Config/FRIK.toml","encoding":"base64","content":"...","overwrite":true}' -ContentType application/json
 ```
 
 - **Two roots, nothing else.** `data` is the game's `Data/`, `mygames` is
@@ -308,11 +308,14 @@ irm "http://127.0.0.1:8931/api/tool/files" -Method Post -Body '{"action":"write"
   with `incomplete: true` and a `reason`.
 - **`read`** returns `text` (UTF-8, the default) or `base64`. A file that is not UTF-8 read
   as text is a `422` that says to read it as base64, never mangled text.
-- **`write`** creates the file and its folders, and says whether it `created` it. It never
-  writes native code: a `.dll`, `.exe`, `.asi`, `.bat`, `.cmd` or `.ps1` name, or bytes that
-  start with `MZ` (a Windows executable), is a `403`. A plugin DLL is deployed by the build,
-  not through the game, which holds a loaded one locked anyway. **`delete`** removes one file;
-  a missing one answers `deleted: false`.
+- **`write`** creates the file and its folders, and says whether it `created` it. Replacing a
+  file that exists needs `overwrite: true`, else it is a `409`. It never writes executable code:
+  a `.dll`, `.exe`, `.asi`, `.pex`, script, installer or shortcut name, or bytes that start with
+  `MZ` (a Windows executable), is a `403`. A plugin DLL is deployed by the build, not through
+  the game, which holds a loaded one locked anyway.
+- **`delete`** removes one file and needs `confirm: true`; a missing one answers `deleted: false`.
+- Links are followed: a junction or symlink you or your mod manager put under a root leads where
+  it points.
 - It runs on the listener thread, so it answers at the main menu and while the game is
   stalled. Files are capped at 16 MB each way.
 
@@ -1155,7 +1158,7 @@ only under the game's `Data/` and `Documents/My Games/<game>/`, and never writes
 there.
 
 A web page in the user's browser can reach `127.0.0.1` too, so every request is checked before
-routing: one with an `Origin` header that is not a loopback page (`http(s)://localhost`,
-`127.0.0.1` or `[::1]`, any port), or a `Host` header that is not one of those names, is a
-`403`. That covers a cross-origin POST and DNS rebinding. Local tools (the bridge, curl,
-PowerShell, Python) send no `Origin` and are unaffected.
+routing: one with an `Origin` header that `config.json`'s `allowedOrigins` does not list (a page
+served from loopback included), or a `Host` header other than `127.0.0.1`, `localhost` or
+`[::1]`, is a `403`. That covers a cross-origin POST and DNS rebinding. Local tools (the bridge,
+curl, PowerShell, Python) send no `Origin` and are unaffected.

@@ -119,6 +119,7 @@ namespace
 		g_server = new dvb::Server("127.0.0.1", cfg.port);
 		g_server->Events().SetFrameProvider(&dvb::game::CurrentFrame);
 		g_server->Tools().SetStrictArgs(cfg.strictToolArgs);
+		g_server->SetAllowedOrigins(cfg.allowedOrigins);
 		// Tools are registered BEFORE Start() so they appear on both transports from
 		// the very first request rather than racing a client that connects instantly.
 		dvb::tools::RegisterCommonTools(g_server->Tools(), g_server->Events());

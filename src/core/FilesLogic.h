@@ -43,6 +43,8 @@ namespace dvb::FilesLogic
 
 	std::string ExecutableRefusal(std::string_view a_fileName, std::string_view a_content);
 
+	bool IsNetworkPath(std::string_view a_path);
+
 	bool IsOwnSettings(const std::filesystem::path& a_file, const std::filesystem::path& a_pluginDir);
 
 	std::string EncodeBase64(std::string_view a_bytes);

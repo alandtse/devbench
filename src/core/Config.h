@@ -80,6 +80,10 @@ namespace dvb
 		// of only warning in the reply. Off by default: a tool with an incomplete schema would break.
 		bool strictToolArgs = false;
 
+		// Web page origins ("http://localhost:5173") the server answers. A request with any
+		// other Origin header is refused; tools that are not browsers send none.
+		std::vector<std::string> allowedOrigins;
+
 		// Force the engine's [General] bAlwaysActive on at startup so the game keeps running (and tools keep
 		// working) while its window is in the background. Off by default: it is a user preference.
 		bool alwaysActive = false;

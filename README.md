@@ -74,9 +74,9 @@ small set of conveniences) rather than a tool per operation.
 Bound to `127.0.0.1` only. The bench has no auth and can execute arbitrary commands in the
 game process — that is acceptable for a _local dev bench_ but it must never be bound to a
 network-reachable address, and `eval`-class tools are gated behind an explicit enable.
-A request from a web page not served from loopback (its `Origin`), or addressed to a name
-other than `127.0.0.1`, `localhost` or `[::1]` (its `Host`), is refused with `403`, so a
-browser tab cannot drive the bench.
+A request from a web page (one with an `Origin` header) is refused with `403` unless that origin
+is listed in `allowedOrigins`, and so is a request addressed to a name other than `127.0.0.1`,
+`localhost` or `[::1]` (its `Host`), so a browser tab cannot drive the bench.
 
 ## MCP client setup
 
@@ -162,6 +162,10 @@ Missing → auto-created with defaults. Invalid → defaults (logged). All keys 
   // for `args`) gets a `warnings` entry in the reply naming the accepted keys (object replies
   // only; the server log always records it). When true the request fails with 400 instead. Off by default: a tool with an incomplete schema would break.
   "strictToolArgs": false,
+
+  // Web page origins the server answers, e.g. ["http://localhost:5173"] for your own dashboard. A request with any
+  // other Origin header is refused. The bridge, curl, PowerShell and Python send none.
+  "allowedOrigins": [],
 
   // Force the engine's [General] bAlwaysActive on at startup so the game keeps running, and tools keep
   // working, while its window is in the background. Off by default. `game setAlwaysActive` does the same live.
