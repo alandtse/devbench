@@ -231,21 +231,17 @@ jobs:
       UNEX_NEXUSMODS_SESSION_COOKIE: ${{ secrets.UNEX_NEXUSMODS_SESSION_COOKIE }}
       UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}
 
-  # Skipped until the repository variable NEXUS_FALLOUT4_MOD_ID names the Fallout 4 Nexus page.
   nexus-fallout4:
     name: Nexus upload (Fallout 4)
     needs: [semantic-release, package]
-    if: needs.semantic-release.outputs.new_release_published == 'true' && vars.NEXUS_FALLOUT4_MOD_ID != ''
+    if: needs.semantic-release.outputs.new_release_published == 'true'
     concurrency:
       group: nexus-upload-${{ github.repository }}-fallout4
       cancel-in-progress: false
     uses: ./.github/workflows/nexus-upload.yaml
     with:
       tag: ${{ needs.semantic-release.outputs.new_release_git_tag }}
-      nexus_game_id: fallout4
-      nexus_mod_id: ${{ vars.NEXUS_FALLOUT4_MOD_ID }}
-      asset_prefix: devbench-fallout4
-      description: "F4SE MCP/REST test bench for Fallout 4 and Fallout 4 VR."
+      game: fallout4
       dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'true' && 'false' || 'true' }}
       changelog: ${{ needs.semantic-release.outputs.new_release_notes }}
     secrets:

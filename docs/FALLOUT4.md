@@ -114,8 +114,9 @@ The archive, `devbench-fallout4-vX.Y.Z.7z`, has `F4SE/` at its root so MO2 insta
 `F4SE/Plugins/devbench.dll` and `.pdb`, and `F4SE/Plugins/devbench/devbench-bridge.exe`.
 One archive serves Fallout 4 and Fallout 4 VR.
 
-The Nexus upload for Fallout 4 runs only when the repository variable `NEXUS_FALLOUT4_MOD_ID`
-holds that page's mod ID; `NEXUS_AUTO_UPLOAD` decides between upload and dry run, as for Skyrim.
+Each game uploads to its own Nexus page; the page IDs are in `nexus-upload.yaml`.
+`NEXUS_AUTO_UPLOAD` decides between upload and dry run. To upload a published release again, run
+that workflow with the tag and the game.
 
 ## Connect an MCP client
 
