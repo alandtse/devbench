@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <memory>
 #include <optional>
 #include <thread>
 #include <vector>
@@ -111,6 +112,10 @@ namespace dvb
 			auto*              cell = a_player.GetParentCell();
 			if (!cell)
 				return found;
+			// the game adds and removes references from other threads
+			cell->CellRefLockEnter();
+			const auto unlock = std::unique_ptr<RE::TESObjectCELL, void (*)(RE::TESObjectCELL*)>(cell,
+				[](RE::TESObjectCELL* a_locked) { a_locked->CellRefLockLeave(); });
 			for (const auto& refPtr : cell->references) {
 				auto* ref = refPtr.get();
 				if (!ref || ref->IsDeleted() || ref->IsDisabled())
