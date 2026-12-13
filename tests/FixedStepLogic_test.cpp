@@ -11,6 +11,11 @@ TEST_CASE("a fixed frame rate becomes the engine's per-frame step")
 	CHECK(ClampFor(0) == 0.0f);
 }
 
+TEST_CASE("a step goes into the engine's delta history in seconds")
+{
+	CHECK(DeltaSecondsFor(ClampFor(20)) == 0.05f);
+}
+
 TEST_CASE("a fixed step holds while its owner runs and is restored after")
 {
 	const Lease lease{ ClampFor(30), 0.0f };
