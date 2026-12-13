@@ -206,8 +206,8 @@ jobs:
           gh release upload "$TAG" "$ARCHIVE" "$FALLOUT_ARCHIVE" --clobber
           gh release edit "$TAG" --draft=false
 
-  # One version covers both games, so upload only to the pages whose archive changed since the
-  # previous release. The tag's parent excludes the version bump, which edits both build files.
+  # One version covers both games, so upload only to the pages whose archive changed since that
+  # game's last successful upload.
   changes:
     name: Find changed games
     needs: semantic-release
@@ -223,21 +223,22 @@ jobs:
           ref: ${{ needs.semantic-release.outputs.new_release_git_tag }}
           fetch-depth: 0
 
-      - name: Compare with the previous release
+      - name: Compare with each game's last upload
         id: games
         env:
           TAG: ${{ needs.semantic-release.outputs.new_release_git_tag }}
         run: |
           set -euo pipefail
-          previous=$(git describe --tags --match 'v*' --abbrev=0 "$TAG~1")
-          git diff --name-only --no-renames "$previous" "$TAG~1" |
-            bash .github/scripts/changed-games.sh | tee -a "$GITHUB_OUTPUT"
+          bash .github/scripts/changed-since-upload.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
 
   # Upload to Nexus, reusing semantic-release's curated notes as the changelog.
   # Default is a dry-run (report only). Set repository variable NEXUS_AUTO_UPLOAD=true
   # (plus the UNEX_* secrets) to make a push-driven release upload for real.
   nexus:
     name: Nexus upload (Skyrim)
+    # write: nexus-upload tags what it uploaded
+    permissions:
+      contents: write
     needs: [semantic-release, package, changes]
     if: needs.changes.outputs.skyrim == 'true'
     # Serialize Nexus uploads across runs: the reusable uploader reads the mod's file list
@@ -260,6 +261,9 @@ jobs:
 
   nexus-fallout4:
     name: Nexus upload (Fallout 4)
+    # write: nexus-upload tags what it uploaded
+    permissions:
+      contents: write
     needs: [semantic-release, package, changes]
     if: needs.changes.outputs.fallout4 == 'true'
     concurrency:

@@ -54,7 +54,7 @@ on:
       UNEX_APIKEY:
         required: false
 
-# Read-only on GitHub: jobs list/download the release and write only to Nexus.
+# Read-only on GitHub, but for the tag the `mark` job leaves after an upload.
 permissions:
   contents: read
 
@@ -64,6 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      game: ${{ steps.resolve.outputs.game }}
       version: ${{ steps.resolve.outputs.version }}
       dry_run: ${{ steps.resolve.outputs.dry_run }}
       game_id: ${{ steps.resolve.outputs.game_id }}
@@ -115,6 +116,7 @@ jobs:
           esac
           {
             echo "tag=$TAG"
+            echo "game=$INPUT_GAME"
             echo "version=${TAG#v}"
             echo "dry_run=$DRY_RUN"
             echo "game_id=$GAME_ID"
@@ -249,3 +251,25 @@ jobs:
     secrets:
       UNEX_NEXUSMODS_SESSION_COOKIE: ${{ secrets.UNEX_NEXUSMODS_SESSION_COOKIE }}
       UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}
+
+  # The next release compares with this tag to tell whether the game's page needs an upload
+  # (.github/scripts/changed-since-upload.sh).
+  mark:
+    name: Tag the uploaded release
+    needs: [prepare, upload]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          MARK: nexus-${{ needs.prepare.outputs.game }}-${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # a second upload of the same release finds the tag already there
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$MARK" >/dev/null 2>&1; then
+            exit 0
+          fi
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$MARK" -f "sha=$sha"
