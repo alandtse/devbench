@@ -114,7 +114,9 @@ The archive, `devbench-fallout4-vX.Y.Z.7z`, has `F4SE/` at its root so MO2 insta
 `F4SE/Plugins/devbench.dll` and `.pdb`, and `F4SE/Plugins/devbench/devbench-bridge.exe`.
 One archive serves Fallout 4 and Fallout 4 VR.
 
-Each game uploads to its own Nexus page; the page IDs are in `nexus-upload.yaml`.
+Each game uploads to its own Nexus page; the page IDs are in `nexus-upload.yaml`. A release
+uploads only to the games whose files changed since the previous one, as listed in
+`.github/scripts/changed-games.sh`, so a page's version can skip numbers.
 `NEXUS_AUTO_UPLOAD` decides between upload and dry run. To upload a published release again, run
 that workflow with the tag and the game.
 

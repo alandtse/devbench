@@ -4,7 +4,7 @@
 # (with [skip ci] so it doesn't re-trigger), creates the vX.Y.Z tag, and publishes a
 # GitHub Release whose body is the curated changelog. Downstream jobs then build the
 # Skyrim and Fallout 4 plugins and the bridge exe, attach one .7z mod archive per game to that
-# release, and — on the source repo — upload each to its game's Nexus page with the same changelog.
+# release, and — on the source repo — upload each changed game to its Nexus page with the same changelog.
 #
 # Debounce: a leading `debounce` job waits out a short quiet window; each new push cancels the
 # still-sleeping wait and restarts it, so a burst of merges collapses into ONE release instead of
@@ -206,13 +206,40 @@ jobs:
           gh release upload "$TAG" "$ARCHIVE" "$FALLOUT_ARCHIVE" --clobber
           gh release edit "$TAG" --draft=false
 
+  # One version covers both games, so upload only to the pages whose archive changed since the
+  # previous release. The tag's parent excludes the version bump, which edits both build files.
+  changes:
+    name: Find changed games
+    needs: semantic-release
+    if: needs.semantic-release.outputs.new_release_published == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      skyrim: ${{ steps.games.outputs.skyrim }}
+      fallout4: ${{ steps.games.outputs.fallout4 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.semantic-release.outputs.new_release_git_tag }}
+          fetch-depth: 0
+
+      - name: Compare with the previous release
+        id: games
+        env:
+          TAG: ${{ needs.semantic-release.outputs.new_release_git_tag }}
+        run: |
+          set -euo pipefail
+          previous=$(git describe --tags --match 'v*' --abbrev=0 "$TAG~1")
+          git diff --name-only --no-renames "$previous" "$TAG~1" |
+            bash .github/scripts/changed-games.sh | tee -a "$GITHUB_OUTPUT"
+
   # Upload to Nexus, reusing semantic-release's curated notes as the changelog.
   # Default is a dry-run (report only). Set repository variable NEXUS_AUTO_UPLOAD=true
   # (plus the UNEX_* secrets) to make a push-driven release upload for real.
   nexus:
     name: Nexus upload (Skyrim)
-    needs: [semantic-release, package]
-    if: needs.semantic-release.outputs.new_release_published == 'true'
+    needs: [semantic-release, package, changes]
+    if: needs.changes.outputs.skyrim == 'true'
     # Serialize Nexus uploads across runs: the reusable uploader reads the mod's file list
     # (check_existing + previous_file:auto) then writes, which isn't concurrency-safe against one
     # mod page. cancel-in-progress:false so an in-flight upload finishes and a second run queues.
@@ -233,8 +260,8 @@ jobs:
 
   nexus-fallout4:
     name: Nexus upload (Fallout 4)
-    needs: [semantic-release, package]
-    if: needs.semantic-release.outputs.new_release_published == 'true'
+    needs: [semantic-release, package, changes]
+    if: needs.changes.outputs.fallout4 == 'true'
     concurrency:
       group: nexus-upload-${{ github.repository }}-fallout4
       cancel-in-progress: false

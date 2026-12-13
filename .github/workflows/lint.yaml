@@ -36,6 +36,13 @@ jobs:
 
       - uses: pre-commit/action@v3.0.1
 
+  changed-games:
+    name: release upload selection
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash .github/scripts/changed-games.test.sh
+
   tools-fallback-sync:
     name: bridge tools-fallback sync
     if: github.event_name == 'pull_request'
