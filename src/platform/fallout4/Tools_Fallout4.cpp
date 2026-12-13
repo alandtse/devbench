@@ -167,10 +167,12 @@ namespace dvb
 		{
 			auto*      player = RE::PlayerCharacter::GetSingleton();
 			const json identity = InstanceIdentity();
+			// the player exists at the main menu too; only its 3D tells a loaded world
+			const bool loaded = player && player->loadedData && player->loadedData->data3D;
 			json       out{
 				{ "plugin", "devbench" },
 				{ "version", DEVBENCH_VERSION_STRING },
-				{ "playerLoaded", player != nullptr },
+				{ "playerLoaded", loaded },
 				{ "frame", game::CurrentFrame() },
 			};
 			// pid/port/exe/vr/game/extender — the identity block is shared with
