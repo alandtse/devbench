@@ -22,9 +22,9 @@ export { GameUnavailableError };
 // a call waits before treating it as unreachable rather than hanging indefinitely.
 const FETCH_TIMEOUT_MS = 30_000;
 
-// devbench's HTTP server holds one worker per open connection, idle keep-alive included,
-// and every open Claude session runs its own bridge. The tool-list poll's requests close
-// their connection so an idle bridge holds no worker between polls; tool calls keep theirs.
+// devbench's HTTP server holds one worker per open connection, and every open Claude session
+// runs its own bridge. The tool-list poll's requests close their connection so an idle bridge
+// holds no worker between polls, also on a server that would keep it alive.
 const CLOSE_AFTER: RequestInit = { headers: { Connection: "close" } };
 
 function resolveBaseUrlOrThrowUnavailable(target: Target): string {

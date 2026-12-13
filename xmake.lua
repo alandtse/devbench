@@ -170,6 +170,9 @@ add_packages("nlohmann_json", "stb")
 -- "include" is on the path for src/core/HostApi.cpp's DevBenchAPI.h, added below.
 -- "src/platform/skyrim" is for GameClock_test's header-only GameClock/TimeScaleControl logic.
 add_includedirs("src", "src/platform/skyrim", "include")
+-- header-only httplib, for HttpPolicy_test
+add_includedirs("lib/cpp-mcp/common")
+add_syslinks("ws2_32")
 add_files("tests/*.cpp")
 add_files("src/core/ToolRegistry.cpp") -- exercised directly; pure logic, no game deps
 add_files("src/core/Ssim.cpp") -- exercised directly; pure logic, no game deps
