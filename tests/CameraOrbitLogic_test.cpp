@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "CameraOrbitLogic.h"
+#include "core/CameraOrbitLogic.h"
 
 using namespace dvb::CameraOrbit;
 

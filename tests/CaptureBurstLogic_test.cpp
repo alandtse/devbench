@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "CaptureBurstLogic.h"
+#include "core/CaptureBurstLogic.h"
 
 using namespace dvb;
 using namespace dvb::CaptureBurstLogic;

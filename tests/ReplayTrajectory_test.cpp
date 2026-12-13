@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "ReplayTrajectory.h"
+#include "core/ReplayTrajectory.h"
 
 #include <cmath>
 

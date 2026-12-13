@@ -1,7 +1,7 @@
 #include "test_framework.h"
 
-#include "RecordingActivity.h"
-#include "VRInputState.h"
+#include "core/RecordingActivity.h"
+#include "core/VRInputState.h"
 
 using dvb::json;
 using dvb::Recording::ActivityCaptureContract;

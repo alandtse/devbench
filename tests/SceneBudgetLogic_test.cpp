@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "SceneBudgetLogic.h"
+#include "core/SceneBudgetLogic.h"
 
 using namespace dvb::SceneBudgetLogic;
 using dvb::json;

@@ -7,7 +7,7 @@
 #include <numbers>
 #include <string>
 
-#include "CameraFrameLogic.h"
+#include "core/CameraFrameLogic.h"
 
 using namespace dvb::CameraFrame;
 
