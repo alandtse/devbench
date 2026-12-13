@@ -180,6 +180,8 @@ class FakeFiles:
         self.writes = []
         self.deletes = []
         self.listing = {}
+        # the folder each root stands for, as the tool's list answers
+        self.root_dirs = {"data": "C:/Game/Data", "mygames": "C:/Users/me/Documents/My Games/Game"}
 
     def _find(self, root, path):
         """The stored key of a path, case ignored, or None."""
@@ -195,7 +197,8 @@ class FakeFiles:
                 for (r, p), data in sorted(self.files.items())
                 if r == root and _glob_match(pattern, p.split("/"))
             ]
-            return {"ok": True, "count": len(listed), "files": listed, **self.listing}
+            answer = {"ok": True, "rootDir": self.root_dirs[root], "count": len(listed), "files": listed}
+            return {**answer, **self.listing}
         key = self._find(root, path)
         if action == "read":
             if key is None:

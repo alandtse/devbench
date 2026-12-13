@@ -119,7 +119,7 @@ mark.warnings()  # those that are warning lines
 `<time> warning <msg>` and `[<time>] [W] <msg>`; `pattern` is a regex string or compiled pattern, found with
 `re.search`. A log shorter than the mark was restarted with the game, and all of
 it counts as new. The log tool returns at most the last 5000 lines, so more than that returns the last 5000 and
-`mark.missed` says how many were not read.
+`mark.missed` says how many were not read, and `errors()` and `warnings()` then raise instead of searching the rest.
 
 Wait for a value the game reports to satisfy a condition, with the last value read in the error:
 
@@ -363,13 +363,16 @@ Tests run in `areas` order; files it does not list run last. An `Area`'s marker 
 `--strict-markers` and shows in `--markers`) and put on every test of its file, so `pytest -m light` runs that area
 with no `pytest.ini` marker list and no `pytestmark` line. `--devbench-port` picks the port (default: the game's
 `runtime.json`). `--e2e-restore` puts back a backup a run left and runs no test; a restore that fails at the end of a
-run keeps the backup for it.
+run keeps the backup for it. The next run puts a leftover backup back by itself only when it is under 12 hours old; an
+older one stops the run until `--e2e-restore` restores it or its `manifest.json` is deleted. A restore into another
+game or install than the backup's is refused.
 
 When no game answers and a launch command is set, `bench` launches the game (`launch`) instead of exiting. The command
 is your setup (MO2 instance, profile, paths), not the mod's, so it never goes in the conftest: pass
 `--devbench-launch "<command>"` or set `DEVBENCH_LAUNCH` (the option wins). The report notes how long the game took
 to come up. `--devbench-quit` quits the game when the session ends (after the files and the handedness are put back,
-also after a setup failure), with a 60 s watchdog for a hung shutdown, and notes it. An `--e2e-restore` run quits it
+also after a setup failure), with a 60 s watchdog for a hung shutdown, and notes it. A game the run neither launched
+nor could enter (a real save was loaded, say) is left running. An `--e2e-restore` run quits it
 too, once the files and the handedness are put back. Together they make an unattended
 run from a closed game to a report:
 

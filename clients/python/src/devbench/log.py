@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from devbench.client import Devbench
+from devbench.client import Devbench, DevbenchError
 
 # the most lines one log tool call returns
 _TAIL_MAX = 5000
@@ -53,14 +53,21 @@ class LogMark:
     def errors(self, pattern: str | re.Pattern[str] = ERROR_PATTERN) -> list[str]:
         """
         The lines since the mark that pattern finds (re.search). The default matches error and critical lines in the
-        mods' log format and in devbench's own.
+        mods' log format and in devbench's own. When lines were missed, DevbenchError: an answer from the rest could
+        pass a test whose error is among them.
         """
         regex = re.compile(pattern) if isinstance(pattern, str) else pattern
-        return [line for line in self.lines() if regex.search(line)]
+        lines = self.lines()
+        if self.missed:
+            raise DevbenchError(
+                f"{self.file}: {self.missed} lines since the mark are past what one read returns, so they cannot be "
+                "searched; mark the log closer to what is checked"
+            )
+        return [line for line in lines if regex.search(line)]
 
     def warnings(self, pattern: str | re.Pattern[str] = WARNING_PATTERN) -> list[str]:
         """
         The lines since the mark that pattern finds (re.search). The default matches warning lines in the mods' log
-        format and in devbench's own; errors are not among them.
+        format and in devbench's own; errors are not among them. Raises as errors() does when lines were missed.
         """
         return self.errors(pattern)

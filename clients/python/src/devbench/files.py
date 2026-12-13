@@ -25,11 +25,16 @@ def list_files(bench: Devbench, root: str, glob: str) -> list[dict[str, Any]]:
     by path, each a dict with path, bytes and modifiedMs. A listing that is not whole (the walk failed partway, or it
     hit the tool's 10000-file cap) raises DevbenchError: a backup taken from it would miss files.
     """
+    return _listing(bench, root, glob)["files"]
+
+
+def _listing(bench: Devbench, root: str, glob: str) -> dict[str, Any]:
+    """The files tool's whole answer for glob: the files, and rootDir, the folder root stands for in this game."""
     answer = bench.tool("files", action="list", root=root, path=glob)
     if answer.get("incomplete") or answer.get("capped"):
         why = answer.get("reason") or "more than the tool lists"
         raise DevbenchError(f"files list {root}/{glob}: listing is not whole: {why}", tool="files", answer=answer)
-    return answer["files"]
+    return answer
 
 
 def read_bytes(bench: Devbench, root: str, path: str) -> bytes | None:
@@ -108,29 +113,46 @@ class Backup:
         if self.pending():
             raise RuntimeError(f"a backup is still pending at {self.manifest}: restore it before taking another")
         files = []
+        root_dirs: dict[str, str] = {}
         for root, glob in self.globs:
-            for listed in list_files(self.bench, root, glob):
+            listing = _listing(self.bench, root, glob)
+            root_dirs[root] = listing["rootDir"]
+            for listed in listing["files"]:
                 data = read_bytes(self.bench, root, listed["path"])
                 if data is not None:  # gone between the listing and the read
                     content = base64.b64encode(data).decode("ascii")
                     files.append({"root": root, "path": listed["path"], "content": content})
         manifest = {"taken": datetime.now().isoformat(timespec="seconds"), "globs": self.globs, "files": files}
+        manifest["rootDirs"] = root_dirs
         self.folder.mkdir(parents=True, exist_ok=True)
         partial = self.manifest.with_suffix(".partial")
         partial.write_text(json.dumps(manifest), encoding="utf-8")
         os.replace(partial, self.manifest)
         return len(files)
 
+    def taken(self) -> datetime:
+        """When the pending backup was taken."""
+        return datetime.fromisoformat(json.loads(self.manifest.read_text(encoding="utf-8"))["taken"])
+
     def restore(self) -> tuple[list[str], list[str]]:
         """
         Put the manifest's files back: write each one whose bytes differ, delete each file its globs list now that it
         lacks (case ignored), then remove the manifest. Returns the written and deleted files as "root/path". A
         restore that fails partway keeps the manifest, so it can run again. No pending backup raises
-        FileNotFoundError.
+        FileNotFoundError. A game whose roots are other folders than the backup's (another game or install) raises
+        DevbenchError before any file changes.
         """
         if not self.pending():
             raise FileNotFoundError(f"no backup to restore at {self.manifest}")
         manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        for root, glob in manifest["globs"]:
+            now = _listing(self.bench, root, glob)["rootDir"]
+            then = manifest["rootDirs"][root]
+            if now.lower() != then.lower():
+                raise DevbenchError(
+                    f"the backup at {self.manifest} is of {root} in {then}, this game's is {now}: "
+                    "restore it in the game it was taken from"
+                )
         kept = {_key(entry["root"], entry["path"]) for entry in manifest["files"]}
         written: list[str] = []
         deleted: list[str] = []

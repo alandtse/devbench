@@ -182,7 +182,7 @@ def test_take_writes_the_manifest_format(backup):
     backup.take()
 
     manifest = json.loads(backup.manifest.read_text(encoding="utf-8"))
-    assert set(manifest) == {"taken", "globs", "files"}
+    assert set(manifest) == {"taken", "globs", "files", "rootDirs"}
     assert manifest["globs"] == [list(glob) for glob in GLOBS]
     entry = manifest["files"][0]
     assert set(entry) == {"root", "path", "content"}
@@ -218,4 +218,15 @@ def test_a_failed_restore_keeps_the_manifest(fake, files, backup):
 
     with pytest.raises(DevbenchError):
         backup.restore()
+    assert backup.pending()
+
+
+def test_restore_into_another_install_is_refused(files, backup):
+    backup.take()
+    files.files[("mygames", "Mods_Config/Mod/Mod.toml")] = b"another install's"
+    files.root_dirs["mygames"] = "D:/Elsewhere/My Games/Game"
+
+    with pytest.raises(DevbenchError, match="restore it in the game it was taken from"):
+        backup.restore()
+    assert files.writes == [] and files.deletes == []
     assert backup.pending()

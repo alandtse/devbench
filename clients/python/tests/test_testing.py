@@ -131,7 +131,7 @@ def _conftest(pytester, areas=None, handedness=None):
 
 def _record(reprec):
     """The plugin's record of an inline run."""
-    config = reprec.getcall("pytest_configure").config
+    config = reprec.getcall("pytest_sessionfinish").session.config
     return config.pluginmanager.get_plugin("devbench-run").record
 
 
@@ -1087,3 +1087,29 @@ def test_devbench_quit_after_a_failed_setup(pytester, fake, game):
 
     assert result.ret == 2
     assert any(path == "/api/tool/quit" for _, path, _ in fake.calls)
+
+
+def test_devbench_quit_leaves_a_game_it_could_not_enter(pytester, fake, game):
+    fake.tools["console"] = lambda args: {"ok": True, "compiled": True, "lines": ["GetInCell >> 0.00"]}
+    fake.tools["quit"] = lambda args: pytest.fail("quit a game the run did not start")
+    _conftest(pytester)
+    pytester.makepyfile(test_light="def test_uses_the_game(game): pass")
+
+    result = pytester.runpytest("--devbench-port", str(fake.port), "--devbench-quit")
+
+    assert result.ret == 2
+    assert not any(path == "/api/tool/quit" for _, path, _ in fake.calls)
+
+
+def test_an_old_leftover_backup_waits_for_e2e_restore(pytester, fake, game):
+    _conftest(pytester)
+    pytester.makepyfile(test_light="def test_uses_the_game(game): pass")
+    manifest = pytester.path / ".backup" / "manifest.json"
+    manifest.parent.mkdir()
+    manifest.write_text(json.dumps({"taken": "2020-01-01T00:00:00", "globs": [], "files": [], "rootDirs": {}}))
+
+    result = pytester.runpytest("--devbench-port", str(fake.port))
+
+    assert result.ret == 2
+    assert manifest.is_file()
+    assert "run pytest --e2e-restore" in result.stdout.str() + result.stderr.str()

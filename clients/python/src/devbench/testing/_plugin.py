@@ -10,6 +10,7 @@ import time
 import types
 from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
 from typing import Any, NoReturn
 
@@ -53,6 +54,8 @@ _QUIT_TIMEOUT = 90.0
 
 # how often Config.ready is polled, in seconds
 _READY_INTERVAL = 0.1
+# the game fixture puts back a leftover backup no older than this; --e2e-restore puts back any
+_AUTO_RESTORE_AGE = timedelta(hours=12)
 
 # the longest side of a failure's dump, in pixels: a third of FO4VR's 6144-wide frame, so each eye is 1024 wide
 _PICTURE_SIZE = 2048
@@ -63,7 +66,7 @@ _ENTER: dict[str, Callable[[Devbench, str, Sequence[str] | str | None], fallout4
 }
 
 
-@dataclass
+@dataclass(eq=False)  # pytest hashes a registered plugin
 class _Run:
     """
     The session's state, kept on pytest's config: the mod's Config, the folder of the conftest that defines it, the
@@ -84,6 +87,10 @@ class _Run:
     setup_crashes: set[tuple[str, int, str]] = field(default_factory=set)
     # the handedness the game fixture set for the run; None while it set none
     handedness: vr.Handedness | None = None
+    # whether this run launched the game
+    launched: bool = False
+    # set while entering the game has not succeeded: --devbench-quit leaves such a game running
+    entry_failed: bool = False
 
     def backup(self, bench: Devbench) -> Backup | None:
         """The backup of Config.backup in <home>/.backup, or None when the config backs nothing up."""
@@ -339,6 +346,7 @@ def _launch(config: pytest.Config, command: str, port: int | None) -> Devbench:
         bench = launch(command, run.config.game, run.config.vr, port=port)
     except DevbenchError as error:
         _exit(f"launching the game: {error}")
+    run.launched = True
     took = time.monotonic() - start
     _say(config, f"devbench: the game is up after {took:.0f} s")
     run.record.note(f"Launched the game: up after {took:.0f} s.")
@@ -485,15 +493,35 @@ def bench(pytestconfig: pytest.Config) -> Iterator[Devbench]:
     """
     The running game's devbench, checked to be the Config's game (and VR), launched first when none answers and a
     launch command is set; anything else exits the run. With --devbench-quit, the game is quit at the end, after the
-    game fixture's teardown.
+    game fixture's teardown, unless the run neither launched it nor could enter it.
     """
     bench = _connect(pytestconfig)
     yield bench
-    if pytestconfig.getoption("--devbench-quit"):
-        said = _quit(bench)
-        _run(pytestconfig).record.note(said[0].upper() + said[1:] + ".")
-    else:
+    run = _run(pytestconfig)
+    if not pytestconfig.getoption("--devbench-quit"):
         bench.close()
+        return
+    if run.entry_failed and not run.launched:
+        # someone's own game, maybe with unsaved progress: the run neither started it nor got into it
+        said = "left the game running: the run did not start it and could not enter it"
+        bench.close()
+    else:
+        said = _quit(bench)
+    run.record.note(said[0].upper() + said[1:] + ".")
+
+
+def _restore_recent(backup: Backup) -> tuple[list[str], list[str]]:
+    """
+    Put back a backup young enough to be from a run that just ended badly. An older one may undo what the player has
+    done since, so it takes --e2e-restore.
+    """
+    taken = backup.taken()
+    if datetime.now() - taken > _AUTO_RESTORE_AGE:
+        raise DevbenchError(
+            f"the backup is from {taken:%Y-%m-%d %H:%M}: run pytest --e2e-restore to put it back, "
+            f"or delete {backup.manifest} to keep the files as they are"
+        )
+    return backup.restore()
 
 
 def _setup_step(what: str, step: Callable[[], Any]) -> Any:
@@ -545,13 +573,15 @@ def game(bench: Devbench, pytestconfig: pytest.Config) -> Iterator[Devbench]:
     record = run.record
     backup = run.backup(bench)
     if backup is not None and backup.pending():
-        written, deleted = _setup_step("putting back the backup an earlier run left", backup.restore)
+        written, deleted = _setup_step("putting back the backup an earlier run left", lambda: _restore_recent(backup))
         record.note(f"Put back the backup an earlier run left: {len(written)} files written, {len(deleted)} deleted.")
 
     enter = _ENTER.get(devbench.game)
     if enter is None:
         _exit(f"devbench.testing has no game setup for {devbench.game}")
+    run.entry_failed = True
     entered = _setup_step(f"entering the game in {devbench.cell}", lambda: enter(bench, devbench.cell, devbench.cells))
+    run.entry_failed = False
     record.dialogs.extend(entered.dialogs)
     if entered.started:
         record.note(f"Started a new game in {entered.cell} from the main menu.")

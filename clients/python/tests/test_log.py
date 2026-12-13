@@ -130,3 +130,12 @@ def test_errors_takes_a_pattern(bench, log):
 
     assert mark.errors(pattern=r"^\S+ warn(ing)? ") == ["09:00:01.000 warning meh"]
     assert mark.errors(pattern=re.compile("fine")) == ["09:00:02.000 info fine"]
+
+
+@pytest.mark.parametrize("search", ["errors", "warnings"])
+def test_errors_and_warnings_raise_when_lines_were_missed(bench, log, search):
+    mark = LogMark(bench, "Mod.log")
+    log.lines += ["09:00:01.000 error dropped"] + [f"new {i}" for i in range(5000)]
+
+    with pytest.raises(DevbenchError, match="cannot be searched"):
+        getattr(mark, search)()
