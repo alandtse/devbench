@@ -33,7 +33,7 @@ shared registry every mod can extend.
   frametime/GPU cost to a specific moment, toggle a feature through its tool, replay the same
   recipe, and diff the numbers.
 - **Why wire it into your mod.** Register your mod's operations as devbench tools over a tiny
-  **MIT** C-ABI (`RegisterTool` / `EmitEvent`) and they instantly appear on **both** MCP and
+  **LGPL** C-ABI (`RegisterTool` / `EmitEvent`) and they instantly appear on **both** MCP and
   REST — so AI assistants (Claude, Cursor), test scripts, and CI can toggle your features, read
   your state, trigger your captures, and benchmark you, all through one shared bench. You write
   the handler; discovery, JSON-Schema docs, and both transports come for free. Because every mod
@@ -410,11 +410,11 @@ becomes a valid scenario step — letting a test flip a feature mid-run.
 ## Use devbench from your mod
 
 Register your own MCP/REST tools (and emit events) into the running host over a small C ABI.
-The integration glue (`include/DevBenchAPI.h` + `DevBenchAPI.cpp`) is **MIT** — pick whichever
+The integration glue (`include/DevBenchAPI.h` + `DevBenchAPI.cpp`) is **LGPL-3.0-or-later** — pick whichever
 fits your project:
 
 - **Copy the overlay port** (recommended) — drop `cmake/ports/devbench-api/` into your repo's
-  vcpkg overlay and you're done; the portfile fetches the MIT API source (no source copied into
+  vcpkg overlay and you're done; the portfile fetches the LGPL API source (no source copied into
   your tree). This works out of the box — it's exactly what consumers do today:
 
   ```cmake
@@ -423,7 +423,8 @@ fits your project:
   ```
 
 - **Copy the two API files directly** — `DevBenchAPI.h` + `DevBenchAPI.cpp` into your plugin
-  and build them; no vcpkg involved. Simplest bootstrap, fully MIT.
+  and build them; no vcpkg involved. Simplest bootstrap; keep
+  `include/COPYING` and `include/COPYING.LESSER` with them.
 
 After SKSE sends your plugin `kPostLoad`:
 
@@ -550,7 +551,8 @@ doing.
 [GPL-3.0-or-later](COPYING) WITH [Modding Exception AND GPL-3.0 Linking Exception (with Corresponding Source)](EXCEPTIONS).
 Specifically, the Modded Code is Skyrim (and its variants) and Modding Libraries include [SKSE](https://skse.silverlock.org/), Commonlib (and variants), and Windows.
 
-The cross-plugin **API glue is separately MIT** and **carries no copyleft effect**:
-`include/DevBenchAPI.h`, `DevBenchAPI.cpp`, and `DevBenchAPI.LICENSE.txt`. **Any** SKSE plugin —
-_including closed-source / non-GPL mods_ — may vendor those files (via the `devbench-api` vcpkg
-port) to talk to devbench with **zero GPL obligation**.
+The cross-plugin **API glue is separately LGPL-3.0-or-later**: `include/DevBenchAPI.h` and
+`DevBenchAPI.cpp`, the only files a consumer mod uses. A non-GPL mod can vendor or link them
+(for example via the `devbench-api` vcpkg port) without becoming GPL; the LGPL's terms still
+apply to that use. LGPL-3.0 is GPL-3.0 plus additional permissions, so `include/` carries both
+texts, [`COPYING`](include/COPYING) and [`COPYING.LESSER`](include/COPYING.LESSER).

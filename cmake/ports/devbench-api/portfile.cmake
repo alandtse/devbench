@@ -1,5 +1,5 @@
 # devbench-api — header-only cross-plugin API for SKSE consumers.
-# Mirrors the SkyrimVRESL port: installs the MIT API header + its companion .cpp
+# Mirrors the SkyrimVRESL port: installs the LGPL API header + its companion .cpp
 # (compiled into the consumer via the config's INTERFACE_SOURCES).
 #
 # Pinned to a published commit. devbench-api isn't in the official vcpkg registry, so
@@ -14,7 +14,7 @@ vcpkg_from_github(
     HEAD_REF main
 )
 
-# MIT API glue → header to include/, source to share/ (referenced by the config target).
+# LGPL API glue → header to include/, source to share/ (referenced by the config target).
 file(INSTALL "${SOURCE_PATH}/include/DevBenchAPI.h"
     DESTINATION "${CURRENT_PACKAGES_DIR}/include")
 file(INSTALL "${SOURCE_PATH}/include/DevBenchAPI.cpp"
@@ -24,6 +24,7 @@ file(INSTALL "${SOURCE_PATH}/include/DevBenchAPI.cpp"
 file(INSTALL "${CMAKE_CURRENT_LIST_DIR}/devbench-api-config.cmake"
     DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}")
 
-# The API glue is MIT (not the GPL-3.0 plugin) — ship that as the port copyright.
-file(INSTALL "${SOURCE_PATH}/include/DevBenchAPI.LICENSE.txt"
-    DESTINATION "${CURRENT_PACKAGES_DIR}/share/${PORT}" RENAME copyright)
+# The API glue is LGPL (not the GPL-3.0 plugin) — ship those terms as the port copyright.
+vcpkg_install_copyright(FILE_LIST
+    "${SOURCE_PATH}/include/COPYING.LESSER"
+    "${SOURCE_PATH}/include/COPYING")
