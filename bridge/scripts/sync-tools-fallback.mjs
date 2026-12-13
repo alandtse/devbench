@@ -23,6 +23,7 @@ const CORE_TOOL_NAMES = new Set([
   "inspect",
   "game",
   "actor",
+  "anim",
   "forms",
   "gfx",
   "camera",

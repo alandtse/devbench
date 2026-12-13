@@ -20,6 +20,7 @@ const REGISTRATION_FILES = [
   "src/Tools.cpp",
   "src/Capture.cpp",
   "src/Map.cpp",
+  "src/AnimEvents.cpp",
   "src/HostApi.cpp",
   "src/KeyboardInput.cpp",
 ];
