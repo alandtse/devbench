@@ -163,3 +163,47 @@ TEST_CASE("devbench's own settings are recognised however they are spelled")
 
 	std::filesystem::remove_all(dir);
 }
+
+namespace
+{
+	std::filesystem::path FreshFolder(const char* a_name)
+	{
+		const auto folder = std::filesystem::temp_directory_path() / "devbench-tests" / a_name;
+		std::filesystem::remove_all(folder);
+		std::filesystem::create_directories(folder);
+		return folder;
+	}
+
+	std::string Bytes(const std::filesystem::path& a_file)
+	{
+		std::ifstream in(a_file, std::ios::binary);
+		return { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+	}
+}
+
+TEST_CASE("a write creates or replaces a file in place and leaves no copy")
+{
+	const auto folder = FreshFolder("write");
+	const auto file = folder / "a.ini";
+	CHECK(WriteKeepingOriginal(file, "first").empty());
+	// a hard link, as a mod manager deploys: it must still be the same file afterwards
+	std::filesystem::create_hard_link(file, folder / "link.ini");
+	CHECK(WriteKeepingOriginal(file, "second").empty());
+	CHECK(Bytes(file) == "second");
+	CHECK(Bytes(folder / "link.ini") == "second");
+	CHECK(!std::filesystem::exists(folder / "a.ini.devbench-bak"));
+}
+
+TEST_CASE("a write that fails partway keeps the original")
+{
+	const auto folder = FreshFolder("partial");
+	const auto file = folder / "a.ini";
+	CHECK(WriteKeepingOriginal(file, "original").empty());
+	const Writer diskFull = [](const std::filesystem::path& a_path, std::string_view) {
+		WriteInPlace(a_path, "trunc");
+		return Written::Part;
+	};
+	CHECK(!WriteKeepingOriginal(file, "new content", diskFull).empty());
+	CHECK(Bytes(file) == "original");
+	CHECK(!std::filesystem::exists(folder / "a.ini.devbench-bak"));
+}

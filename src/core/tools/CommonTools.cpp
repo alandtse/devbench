@@ -502,11 +502,8 @@ namespace dvb::tools
 				std::filesystem::create_directories(file.parent_path(), ec);
 				if (ec)
 					throw ToolError(500, "files: cannot create the folder of '" + relative + "': " + ec.message());
-				{
-					std::ofstream outFile(file, std::ios::binary | std::ios::trunc);
-					if (!outFile || !outFile.write(content.data(), static_cast<std::streamsize>(content.size())))
-						throw ToolError(500, "files: cannot write '" + relative + "'");
-				}
+				if (const auto failed = FilesLogic::WriteKeepingOriginal(file, content); !failed.empty())
+					throw ToolError(500, "files: '" + relative + "': " + failed);
 				dlog::info("files: wrote {} bytes to {} '{}'", content.size(), rootName, relative);
 				out["bytes"] = content.size();
 				out["created"] = !existed;

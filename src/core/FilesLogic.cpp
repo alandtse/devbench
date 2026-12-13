@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cstdint>
+#include <fstream>
 
 namespace dvb::FilesLogic
 {
@@ -273,5 +274,45 @@ namespace dvb::FilesLogic
 				out += static_cast<char>(chunk & 0xFF);
 		}
 		return out;
+	}
+
+	Written WriteInPlace(const std::filesystem::path& a_file, std::string_view a_content)
+	{
+		std::ofstream out(a_file, std::ios::binary | std::ios::trunc);
+		if (!out)
+			return Written::Nothing;
+		out.write(a_content.data(), static_cast<std::streamsize>(a_content.size()));
+		// close flushes what is still buffered, where a full disk shows
+		out.close();
+		return out ? Written::All : Written::Part;
+	}
+
+	std::string WriteKeepingOriginal(const std::filesystem::path& a_file, std::string_view a_content, const Writer& a_write)
+	{
+		std::error_code ec;
+		if (!std::filesystem::exists(a_file, ec)) {
+			const auto written = a_write(a_file, a_content);
+			if (written == Written::Part)
+				std::filesystem::remove(a_file, ec);
+			return written == Written::All ? "" : "cannot write it";
+		}
+
+		auto kept = a_file;
+		kept += L".devbench-bak";
+		if (std::filesystem::exists(kept, ec))
+			return "an earlier write failed and left its copy of the original beside it as '*.devbench-bak'; move that away first";
+		if (!std::filesystem::copy_file(a_file, kept, ec)) {
+			const auto why = ec.message();
+			std::filesystem::remove(kept, ec);
+			return "cannot keep a copy of the original first, so it is unchanged: " + why;
+		}
+		const auto written = a_write(a_file, a_content);
+		if (written == Written::Part) {
+			std::filesystem::copy_file(kept, a_file, std::filesystem::copy_options::overwrite_existing, ec);
+			if (ec)
+				return "the write failed and the original could not be put back; it is beside it as '*.devbench-bak'";
+		}
+		std::filesystem::remove(kept, ec);
+		return written == Written::All ? "" : "cannot write it; the file is unchanged";
 	}
 }

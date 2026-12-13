@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -46,6 +47,24 @@ namespace dvb::FilesLogic
 	bool IsNetworkPath(std::string_view a_path);
 
 	bool IsOwnSettings(const std::filesystem::path& a_file, const std::filesystem::path& a_pluginDir);
+
+	/// What writing a file's bytes in place did: all of them written, nothing (it would not
+	/// open), or a part, which leaves the file damaged.
+	enum class Written
+	{
+		All,
+		Nothing,
+		Part
+	};
+	using Writer = std::function<Written(const std::filesystem::path&, std::string_view)>;
+
+	Written WriteInPlace(const std::filesystem::path& a_file, std::string_view a_content);
+
+	/// Writes a_content to a_file in place, so a mod manager's link or virtual file stays
+	/// the file it was, with a copy of the old bytes beside it until the write is whole.
+	/// Returns "" or why it failed; a failure puts the old bytes back.
+	std::string WriteKeepingOriginal(const std::filesystem::path& a_file, std::string_view a_content,
+		const Writer& a_write = WriteInPlace);
 
 	std::string EncodeBase64(std::string_view a_bytes);
 
