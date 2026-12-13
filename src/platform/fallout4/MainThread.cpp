@@ -16,6 +16,8 @@
 #include <mutex>
 #include <vector>
 
+#include <TlHelp32.h>
+
 namespace
 {
 	// Liveness markers read off the listener thread (via MainThread::LastCompletedFrame /
@@ -31,8 +33,7 @@ namespace
 	// detour on the ENTRY of MessageQueueProcessTask, and worker threads call that function
 	// too. Seven consecutive devbench tasks ran on six different threads; the D3D copies
 	// they issued from worker threads crashed the NVIDIA driver. So "a task runs on the
-	// main thread" is a claim to check, not to assume. g_owner is the thread F4SE loaded
-	// the plugin on, which is the game's main thread.
+	// main thread" is a claim to check, not to assume. g_owner is the game's main thread.
 	std::atomic<std::uint32_t> g_owner{ 0 };
 	std::atomic<std::uint64_t> g_offThreadRuns{ 0 };
 
@@ -86,6 +87,38 @@ namespace
 			fn();
 	}
 
+	// The process's first thread runs the game loop. F4SE can load plugins on a short-lived
+	// helper thread instead, so the loading thread is not a safe stand-in.
+	std::uint32_t FirstThreadId()
+	{
+		const auto snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+		if (snapshot == INVALID_HANDLE_VALUE)
+			return 0;
+
+		std::uint32_t first = 0;
+		std::uint64_t firstCreated = UINT64_MAX;
+		THREADENTRY32 entry{};
+		entry.dwSize = sizeof(entry);
+		for (auto more = ::Thread32First(snapshot, &entry); more; more = ::Thread32Next(snapshot, &entry)) {
+			if (entry.th32OwnerProcessID != ::GetCurrentProcessId())
+				continue;
+			const auto thread = ::OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID);
+			if (!thread)
+				continue;
+			FILETIME created{}, exited{}, kernel{}, user{};
+			if (::GetThreadTimes(thread, &created, &exited, &kernel, &user)) {
+				const auto ticks = (static_cast<std::uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime;
+				if (ticks < firstCreated) {
+					firstCreated = ticks;
+					first = entry.th32ThreadID;
+				}
+			}
+			::CloseHandle(thread);
+		}
+		::CloseHandle(snapshot);
+		return first;
+	}
+
 	void CheckThread()
 	{
 		const auto owner = g_owner.load(std::memory_order_relaxed);
@@ -100,12 +133,13 @@ namespace
 
 namespace dvb::platform
 {
-	// F4SEPlugin_Load runs on the game's main thread (measured: it is cdb's thread 0);
-	// call it there, once, before the game loop starts.
+	// Call once from F4SEPlugin_Load, before anything queues a task.
 	void MarkMainThread()
 	{
-		g_owner.store(static_cast<std::uint32_t>(::GetCurrentThreadId()), std::memory_order_relaxed);
-		dvb::dlog::info("devbench: main thread is {} (the thread F4SE loaded the plugin on)", ::GetCurrentThreadId());
+		const auto loader = static_cast<std::uint32_t>(::GetCurrentThreadId());
+		const auto first = FirstThreadId();
+		g_owner.store(first ? first : loader, std::memory_order_relaxed);
+		dvb::dlog::info("devbench: main thread is {}; F4SE loaded the plugin on {}", g_owner.load(std::memory_order_relaxed), loader);
 	}
 
 	/**

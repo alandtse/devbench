@@ -966,8 +966,8 @@ frame on the main thread, the site FO4-CommonLib names for each runtime:
 The call is checked before it is patched. On another runtime, or if the bytes are not a
 call, devbench falls back to `AddTask` and logs why.
 
-- `rendertarget list` reports the facts: `threading.mainThreadId` (the thread F4SE loaded
-  the plugin on, which is thread 0), `tasksOffMainThread` (every task checks its thread
+- `rendertarget list` reports the facts: `threading.mainThreadId` (the process's first
+  thread; F4SE can load plugins on another one), `tasksOffMainThread` (every task checks its thread
   and counts any other) and `confinedToMainThread`.
 - **One behaviour change:** a call made before the drain's call first runs (early startup,
   before the main menu; on flat, before the game data loads) waits and can 504. Through
