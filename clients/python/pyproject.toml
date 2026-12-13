@@ -25,10 +25,9 @@ root = "../.."
 fallback_version = "0.0.0"
 
 [tool.setuptools_scm.scm.git]
-# Fallout releases are tagged fo4-vX.Y.Z (X.Y.Z the DLL's CMakeLists.txt version); the Skyrim release's vX.Y.Z tags
-# never count. The default tag regex strips the `fo4-` prefix, so on a release tag this package's version is the
-# DLL's. This table needs setuptools-scm 9.
-describe_command = "git describe --dirty --tags --long --match fo4-v*"
+# Releases are tagged vX.Y.Z, so on a release tag this package's version is the DLL's. This table needs
+# setuptools-scm 9.
+describe_command = "git describe --dirty --tags --long --match v*"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -16,16 +16,14 @@ Two build systems, one per game. `src/core/` is buildsystem-neutral and compiled
   cmake --build --preset fallout4-vs2026 --target devbench
   ```
   Set `FalloutPluginTargets` (`;`-separated game `Data` dirs) to deploy on build.
-- **Fallout release**: pushing a `fo4-vX.Y.Z` tag on `main` runs `release-fallout.yaml` (CI build with the
-  `fallout4-vs2026` preset via `_build-fallout.yaml`, a draft GitHub Release with the F4SE archive). X.Y.Z must be
-  `CMakeLists.txt`'s version: a Fallout release never bumps it (it is `GetBuildNumber()` too), the prefix only keeps
-  the tag apart from Skyrim's `vX.Y.Z`. Details in `docs/FALLOUT4.md` "Releasing". Upstream's `release.yaml` /
-  `_build.yaml` are left as is.
+- **Releases** cover both games: a push to `main` runs `release.yaml`, semantic-release picks one version,
+  bumps `xmake.lua`, `CMakeLists.txt` and `vcpkg.json`, and attaches one archive per game to the GitHub Release.
+  Never edit those versions by hand. Details in `docs/FALLOUT4.md` "Releasing".
 - **Skyrim**: xmake, `xmake` (default mode `releasedbg`). `SkyrimPluginTargets` deploys.
 - **Unit tests** (host-independent, no game, no extender): `xmake build devbench-tests && xmake run devbench-tests`. Only xmake builds them; CMake has no test target. The runner has no filter, it runs every `TEST_CASE` (self-registering, `tests/test_framework.h`). New pure-logic TUs must be added by hand to the `devbench-tests` file list in `xmake.lua`.
 - **HTTP tests** (Skyrim, against a running game; skipped when none is reachable): `pytest tests/http -v`, `DEVBENCH_URL` picks the port.
 - **Bridge** (`bridge/`, TypeScript stdio MCP proxy that survives game restarts): `npm --prefix bridge run build`, `npm --prefix bridge run lint`.
-- **Python client** (`clients/python/`, distribution `devbench-client`, import `devbench`, MIT): `pip install -e clients/python && pytest clients/python`. Unit tests run against the fake server in `clients/python/tests/fake_devbench.py`, no game. The `devbench` package must never import pytest (only the opt-in `devbench.testing` plugin may); a test checks it. The plugin (`src/devbench/testing/`, configured by a mod's `DEVBENCH = Config(...)`) is tested with pytester in-process sessions against that fake. Version comes from the `fo4-v*` release tags (setuptools-scm, `git describe --match fo4-v*`).
+- **Python client** (`clients/python/`, distribution `devbench-client`, import `devbench`, MIT): `pip install -e clients/python && pytest clients/python`. Unit tests run against the fake server in `clients/python/tests/fake_devbench.py`, no game. The `devbench` package must never import pytest (only the opt-in `devbench.testing` plugin may); a test checks it. The plugin (`src/devbench/testing/`, configured by a mod's `DEVBENCH = Config(...)`) is tested with pytester in-process sessions against that fake. Version comes from the `v*` release tags (setuptools-scm, `git describe --match v*`).
 - **MO2 launch plugin** (`tools/mo2-launch/`): `devbench_launch.py` is an MO2 Python plugin, installed by copying it into an MO2 instance's `plugins\` folder (not built, not deployed by the build); `mo2_launch.py` is its client, used to relaunch the game through the right instance after a redeploy. Its README has the protocol and MO2's launch quirks.
 - **Formatting**: `pre-commit run --files <changed files>` (clang-format for C++, prettier for Markdown/JSON, eslint for the bridge, ruff for `clients/python/` only).
 

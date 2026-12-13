@@ -32,7 +32,7 @@ jobs:
         # Lowest supported (requires-python) and latest.
         python-version: ["3.10", "3.x"]
     steps:
-      # setuptools-scm reads the version from the fork's fo4-v* tags; a shallow clone
+      # setuptools-scm reads the version from the v* release tags; a shallow clone
       # has none and would fall back to 0.0.0.
       - uses: actions/checkout@v7
         with:

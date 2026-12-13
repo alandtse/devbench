@@ -1,8 +1,10 @@
-# Nexus upload for devbench. devbench ships a single .zip (no AIO/feature matrix),
-# so this is a lean wrapper around the shared reusable workflow
+# Nexus upload for devbench, one game per run, around the shared reusable workflow
 # alandtse/nexus-workflows/.github/workflows/upload-nexus.yml — the same one Open
-# Shaders uses. The reusable workflow downloads the release's .zip by tag, checks
-# whether the version already exists on Nexus, and uploads if new.
+# Shaders uses. A release carries one archive per game and the reusable workflow takes
+# the first archive it finds on a tag, so this workflow hands it the one named
+# <asset_prefix>-<tag>.7z as a run artifact. It checks whether the version already
+# exists on Nexus, and uploads if new. For Fallout 4, set nexus_game_id=fallout4,
+# that page's nexus_mod_id and asset_prefix=devbench-fallout4.
 #
 # Safety: dry_run defaults to true (report only, never uploads). A real upload needs
 # (1) the devbench Nexus page's mod ID, and (2) repo secrets UNEX_APIKEY and
@@ -27,6 +29,14 @@ on:
         description: "Nexus file name (without extension)."
         required: false
         default: "devbench"
+      asset_prefix:
+        description: "Release asset to upload is <asset_prefix>-<tag>.7z."
+        required: false
+        default: "devbench"
+      description:
+        description: "Text after 'devbench <version> — ' in the Nexus file description."
+        required: false
+        default: "SKSE MCP/REST test bench."
       dry_run:
         description: "If true, only report the planned upload; never upload."
         required: false
@@ -53,6 +63,14 @@ on:
         required: false
         type: string
         default: "devbench"
+      asset_prefix:
+        required: false
+        type: string
+        default: "devbench"
+      description:
+        required: false
+        type: string
+        default: "SKSE MCP/REST test bench."
       dry_run:
         required: false
         type: string
@@ -213,19 +231,38 @@ jobs:
           summary.close()
           PYEOF
 
+  asset:
+    name: Select the game's archive
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the release asset
+        env:
+          ASSET: ${{ inputs.asset_prefix || 'devbench' }}-${{ needs.prepare.outputs.tag }}.7z
+          TAG: ${{ needs.prepare.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$ASSET" --dir asset
+
+      - name: Hand it to the uploader
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexus-${{ inputs.asset_prefix || 'devbench' }}
+          path: asset/*
+          if-no-files-found: error
+
   upload:
     name: Upload to Nexus
-    needs: prepare
+    needs: [prepare, asset]
     if: needs.prepare.outputs.dry_run != 'true'
     uses: alandtse/nexus-workflows/.github/workflows/upload-nexus.yml@main
     with:
       nexus_game_id: ${{ inputs.nexus_game_id || 'skyrimspecialedition' }}
       nexus_mod_id: ${{ needs.prepare.outputs.mod_id }}
-      tag_name: ${{ needs.prepare.outputs.tag }}
+      artifact_name: nexus-${{ inputs.asset_prefix || 'devbench' }}
       mod_version: ${{ needs.prepare.outputs.version }}
       mod_filename: ${{ inputs.mod_filename || 'devbench' }}
       changelog: ${{ needs.prepare.outputs.changelog }}
-      file_description: "devbench ${{ needs.prepare.outputs.version }} — SKSE MCP/REST test bench. See changelog."
+      file_description: "devbench ${{ needs.prepare.outputs.version }} — ${{ inputs.description || 'SKSE MCP/REST test bench.' }} See changelog."
       check_existing: true
     secrets:
       UNEX_NEXUSMODS_SESSION_COOKIE: ${{ secrets.UNEX_NEXUSMODS_SESSION_COOKIE }}

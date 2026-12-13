@@ -1,10 +1,6 @@
-# Reusable Fallout build: compiles devbench.dll for Fallout 4 / Fallout 4 VR
-# (one DLL for all) with the CMake fallout4-vs2026 preset, vcpkg and the extern/FO4-CommonLib submodule, plus
-# the standalone devbench-bridge.exe, uploading each as its own artifact. Called by release-fallout.yaml.
-#
-# A file of its own rather than a job in _build.yaml: _build.yaml is upstream's (Skyrim, xmake) and stays as
-# upstream has it, so merges never touch this file. The bridge job duplicates _build.yaml's for the same
-# reason; it is the same exe for every game.
+# Reusable Fallout build: compiles devbench.dll for Fallout 4 / Fallout 4 VR (one DLL for all) with the CMake
+# fallout4-vs2026 preset, vcpkg and the extern/FO4-CommonLib submodule, plus the standalone devbench-bridge.exe,
+# uploading each as its own artifact. Called by build.yaml (CI) and release.yaml (packaging).
 #
 # The windows-2025 image ships VS 2026 (v145) only, so the build uses the same preset as a local build. The
 # plugin links the static CRT, so the toolset makes no difference to the game.
@@ -28,7 +24,6 @@ on:
       bridge-artifact-name:
         description: "Artifact name the bridge exe was uploaded under."
         value: ${{ inputs.artifact-name }}-bridge
-  # A trial build before pushing a release tag (`gh workflow run _build-fallout.yaml`).
   workflow_dispatch:
 
 permissions:
