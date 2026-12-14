@@ -27,7 +27,7 @@ Two build systems, one per game. `src/core/` is buildsystem-neutral and compiled
 - **MO2 launch plugin** (`tools/mo2-launch/`): `devbench_launch.py` is an MO2 Python plugin, installed by copying it into an MO2 instance's `plugins\` folder (not built, not deployed by the build); `mo2_launch.py` is its client, used to relaunch the game through the right instance after a redeploy. Its README has the protocol and MO2's launch quirks.
 - **Formatting**: `pre-commit run --files <changed files>` (clang-format for C++, prettier for Markdown/JSON, eslint for the bridge, ruff for `clients/python/` only).
 
-Default ports: Skyrim SE 8920, Skyrim VR 8921, Fallout 4 8930, Fallout 4 VR 8931. The `devbench-fo4vr` MCP server in this environment is a live FO4VR instance through the bridge; use it to check changes in game. Flat Fallout 4 has no MCP server here: check it over REST on port 8930. Flat pauses its main loop while unfocused, so its devbench config needs `alwaysActive: true`.
+Default ports: Skyrim SE 8920, Skyrim VR 8921, Fallout 4 8930, Fallout 4 VR 8931. A `devbench-fo4vr` MCP server, where one is configured, is a live FO4VR instance through the bridge; use it to check changes in game. Flat Fallout 4 has no MCP server here: check it over REST on port 8930. Flat pauses its main loop while unfocused, so its devbench config needs `alwaysActive: true`.
 
 ## Architecture
 
@@ -54,7 +54,7 @@ Default ports: Skyrim SE 8920, Skyrim VR 8921, Fallout 4 8930, Fallout 4 VR 8931
 
 ### Issue tracker
 
-Issues are tracked as local markdown files under `docs/plans/<feature>/` (GitHub Issues is off on the fork and upstream). See `docs/agents/issue-tracker.md`.
+Issues are tracked as local markdown files under `docs/plans/<feature>/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

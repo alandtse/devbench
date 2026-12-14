@@ -77,10 +77,9 @@ Out of scope, decided 2026-12-05:
 
 ## Testing in game
 
-- **Flat** answers REST on port 8930 (no MCP server here); its config needs `alwaysActive: true`. The MO2 instances
-  are `C:\Stuff\Fallout4\MO2 - OG|NG|TMR` (1.10.163, 1.10.984, 1.11.240); deploy the DLL and PDB to each
-  instance's `mods\DevBench\F4SE\Plugins\`. **VR** is the `devbench-fo4vr` MCP server (port 8931), deployed to
-  `C:\Stuff\Fallout4VR\MO2 - Mad God Overhaul\mods\DevBench\F4SE\Plugins\`.
+- **Flat** answers REST on port 8930 (no MCP server here); its config needs `alwaysActive: true`. Deploy the DLL
+  and PDB to each runtime's (1.10.163, 1.10.984, 1.11.240) `F4SE\Plugins\`. **VR** is the `devbench-fo4vr` MCP
+  server (port 8931).
 - The user launches the games (several MO2 instances run at once, so `ModOrganizer.exe run` reaches the wrong
   one). Copying the DLL needs the game closed.
 - One short devbench call per step, check the state, then decide. No multi-minute polling loops.
