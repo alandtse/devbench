@@ -173,6 +173,9 @@ namespace dvb
 				auto* base = FrameBase(ref);
 				if (!base)
 					throw ToolError(400, std::format("player {}: 0x{:08X} is not a power armor frame (its base has no {} keyword)", a_action, *a_formId, kFrameKeyword));
+				// moving the player to a frame that is not loaded would drop them into nothing
+				if (ref->IsDeleted() || ref->IsDisabled() || !ref->Get3D())
+					throw ToolError(409, std::format("player {}: frame 0x{:08X} is deleted, disabled or not loaded", a_action, *a_formId));
 				return { ref, base, DistanceTo(a_player, *ref) };
 			}
 			const auto found = FindFrames(a_player, a_radius);

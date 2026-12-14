@@ -29,6 +29,9 @@ namespace dvb
 
 	bool IsMenuCreated(std::string_view a_name);
 
+	/// Whether the game has a menu of this name at all, open or not.
+	bool IsMenuRegistered(std::string_view a_name);
+
 	/// "menuMap" (ground truth), "events" (sink fallback, RE::UI not up), or "none".
 	/// Reported to callers so a `false` can be told apart from a blind instrument.
 	const char* MenuStateSource();

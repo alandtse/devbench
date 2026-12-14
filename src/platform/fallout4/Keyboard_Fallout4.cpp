@@ -192,6 +192,10 @@ namespace dvb::kbhost
 
 	std::future<json> QueueButton(const KeyboardLease& a_lease, bool a_down, float a_heldSecs)
 	{
+		// mouse buttons number from 0; a keyboard key with no virtual key would press nothing
+		const auto scancode = a_lease.key.scancode;
+		if (a_down && EngineButtonOf(scancode).device != EngineDevice::kMouse && EngineId(scancode) == 0)
+			throw ToolError(400, std::format("key '{}' has no virtual key on this keyboard layout", a_lease.key.name));
 		return RunInDrain([=]() -> json {
 			if (a_down && a_lease.generation <= g_repeatCutoff.load(std::memory_order_acquire))
 				throw ToolError(503, "keyboard press cancelled by game load");

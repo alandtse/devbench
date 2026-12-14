@@ -865,13 +865,14 @@ namespace dvb
 			const std::string root = a_args.value("root", std::string("scene"));
 
 			// Resolve once now, so a bad root or a misspelt name is reported at start.
-			const json check = MainThread::RunAndWait([&]() -> json {
+			// by value: a task that has started can outlive the wait
+			const json check = MainThread::RunAndWait([root, wanted = *names]() -> json {
 				json  start;
 				auto* r = ResolveStart(json{ { "root", root } }, "scene", start);
-				auto  found = FindEach(r, *names);
+				auto  found = FindEach(r, wanted);
 				json  nodes = json::array();
-				for (std::size_t i = 0; i < names->size(); ++i)
-					nodes.push_back(json{ { "name", (*names)[i] }, { "found", found[i] != nullptr } });
+				for (std::size_t i = 0; i < wanted.size(); ++i)
+					nodes.push_back(json{ { "name", wanted[i] }, { "found", found[i] != nullptr } });
 				return json{ { "start", std::move(start) }, { "nodes", std::move(nodes) } };
 			});
 

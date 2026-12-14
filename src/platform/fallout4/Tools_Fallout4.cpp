@@ -662,6 +662,28 @@ namespace dvb
 			return out;
 		}
 
+		struct ButtonArray
+		{
+			std::uintptr_t data = 0;
+			std::uint32_t  size = 0;
+		};
+
+		/**
+		 * MessageBoxData's buttonText, a BSTArray<BSStringT<char>>: { void* data; u32 capacity; <pad>; u32 size },
+		 * size at +0x10 because the allocator's capacity is padded out to 8. Nothing when it doesn't read as one.
+		 */
+		std::optional<ButtonArray> ReadButtonArray(std::uintptr_t a_dataVA)
+		{
+			ButtonArray   out;
+			std::uint32_t capacity = 0;
+			if (!ReadQWord(a_dataVA + 0x38, out.data) ||
+				!mem::SafeRead(reinterpret_cast<const void*>(a_dataVA + 0x40), &capacity, sizeof(capacity)) ||
+				!mem::SafeRead(reinterpret_cast<const void*>(a_dataVA + 0x48), &out.size, sizeof(out.size)) ||
+				out.data < 0x10000 || out.size > 16 || capacity > 16 || capacity < out.size)
+				return std::nullopt;
+			return out;
+		}
+
 		// menu: detect/answer menus (mirrors Skyrim's `menu` tool's shape — same action
 		// names, same result keys — where Fallout has the concept). 'list' is read off
 		// the same main-thread-independent mutex as `inspect kind='ui'` (they share
@@ -688,14 +710,16 @@ namespace dvb
 				const std::string name = a_args.value("name", std::string{});
 				if (name.empty())
 					throw ToolError(400, std::format("action '{}' requires a 'name' (menu to {})", action, action == "open" ? "show" : "hide"));
-				auto* task = F4SE::GetTaskInterface();
-				if (!task)
-					throw ToolError(500, "F4SE TaskInterface unavailable");
+				if (!IsMenuRegistered(name))
+					throw ToolError(404, std::format("menu {}: no menu is registered as '{}'", action, name));
 				const auto type = (action == "open") ? RE::UI_MESSAGE_TYPE::kShow : RE::UI_MESSAGE_TYPE::kHide;
-				task->AddTask([name, type]() {
+				// F4SE's AddTask runs on worker threads, so the message goes through devbench's own queue
+				const bool posted = MainThread::Post([name, type]() {
 					if (auto* q = RE::UIMessageQueue::GetSingleton())
 						q->AddMessage(name.c_str(), type);
 				});
+				if (!posted)
+					throw ToolError(503, "menu: devbench's main-thread queue is unavailable");
 				return json{ { "queued", true }, { "action", action }, { "name", name } };
 			}
 
@@ -748,24 +772,18 @@ namespace dvb
 					// capacity is padded out to 8. sizeof is 0x18, which is exactly why the
 					// next member (warningContext) sits at +0x50. Getting this wrong is what
 					// made the count read as 1967652873.
-					std::uintptr_t bdata = 0;
-					std::uint32_t  bcap = 0, bsize = 0;
-					if (ReadQWord(dataVA + 0x38, bdata) &&
-						mem::SafeRead(reinterpret_cast<const void*>(dataVA + 0x40), &bcap, sizeof(bcap)) &&
-						mem::SafeRead(reinterpret_cast<const void*>(dataVA + 0x48), &bsize, sizeof(bsize)) &&
-						bdata >= 0x10000 && bsize <= 16 && bcap <= 16 && bcap >= bsize) {
+					if (const auto array = ReadButtonArray(dataVA)) {
 						json buttons = json::array();
-						for (std::uint32_t i = 0; i < bsize; ++i) {
+						for (std::uint32_t i = 0; i < array->size; ++i) {
 							std::string b;
-							buttons.push_back(TryReadBSString(bdata + i * 0x10, b) ? b : std::string{});
+							buttons.push_back(TryReadBSString(array->data + i * 0x10, b) ? b : std::string{});
 						}
 						out["buttons"] = std::move(buttons);
 					} else {
 						out["buttons"] = json::array();
 						out["buttonsNote"] = std::format(
-							"buttonText at +0x38 did not read as a BSTArray (data=0x{:X} size={} cap={}). Button "
-							"INDEXES still work for `accept`; only their labels are unavailable.",
-							bdata, bsize, bcap);
+							"buttonText at +0x38 did not read as a BSTArray. Button INDEXES still work for "
+							"`accept`; only their labels are unavailable.");
 					}
 
 					std::uint8_t modal = 0;
@@ -819,6 +837,9 @@ namespace dvb
 													"`describe`.",
 											msgOffset) },
 						};
+
+					if (const auto array = ReadButtonArray(dataVA); array && array->size > 0 && static_cast<std::uint32_t>(index) >= array->size)
+						throw ToolError(400, std::format("menu accept: index {} is out of range; this box has {} button(s)", index, array->size));
 
 					std::uintptr_t cbVA = 0;
 					if (ReadQWord(dataVA + 0x58, cbVA) && cbVA == 0) {

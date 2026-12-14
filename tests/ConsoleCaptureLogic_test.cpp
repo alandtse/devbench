@@ -645,7 +645,7 @@ TEST_CASE("other commands, and verbs that only start like one, run inline")
 	using dvb::ConsoleLogCapture::WorldLeavingVerb;
 	CHECK(WorldLeavingVerb("player.getpos x").empty());
 	CHECK(WorldLeavingVerb("save quick").empty());
-	CHECK(WorldLeavingVerb("loadgame x").empty());    // not a Fallout 4 verb; compared whole
+	CHECK(WorldLeavingVerb("loadgames x").empty());   // compared whole
 	CHECK(WorldLeavingVerb("cocktail").empty());      // whole token, not a prefix
 	CHECK(WorldLeavingVerb("player.coc x").empty());  // the verb is the first token
 	CHECK(WorldLeavingVerb("").empty());

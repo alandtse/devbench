@@ -133,6 +133,16 @@ namespace dvb
 		return false;
 	}
 
+	bool IsMenuRegistered(std::string_view a_name)
+	{
+		auto* ui = RE::UI::GetSingleton();
+		if (!ui)
+			return false;
+		const RE::BSFixedString name{ std::string(a_name).c_str() };
+		RE::BSAutoReadLock      l{ RE::UI::GetMenuMapRWLock() };
+		return ui->menuMap.find(name) != ui->menuMap.end();
+	}
+
 	bool IsMessageBoxOpen()
 	{
 		if (auto* ui = RE::UI::GetSingleton())
