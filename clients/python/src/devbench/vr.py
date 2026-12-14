@@ -104,7 +104,7 @@ class Hands:
             return
         try:
             self.stop()
-        except (OSError, http.client.HTTPException):
+        except (DevbenchError, OSError, http.client.HTTPException):
             pass  # the exception already unwinding is the failure to report
 
     def ready(self) -> bool:
@@ -129,17 +129,19 @@ class Hands:
 
     def stop(self) -> None:
         """
-        Hand the devices back to the physical ones. Without a token it does nothing; a refused stop (the hold ran out,
-        or another sequence took the devices) is ignored. The token and the placed hands are cleared either way.
+        Hand the devices back to the physical ones. Without a token it does nothing; a stop refused because another
+        sequence took the devices (409) is ignored. Any other failure raises and keeps the token, so it can be called
+        again. The placed hands are cleared either way.
         """
         self.placed = {}
         if self.token is None:
             return
-        token, self.token = self.token, None
         try:
-            self.bench.tool("input", action="stop", owner=self.owner, controlToken=token)
-        except DevbenchError:
-            pass
+            self.bench.tool("input", action="stop", owner=self.owner, controlToken=self.token)
+        except DevbenchError as error:
+            if error.status != 409:
+                raise
+        self.token = None
 
     def pose(self, **args: Any) -> dict[str, Any]:
         """

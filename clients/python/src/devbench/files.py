@@ -140,7 +140,8 @@ class Backup:
         lacks (case ignored), then remove the manifest. Returns the written and deleted files as "root/path". A
         restore that fails partway keeps the manifest, so it can run again. No pending backup raises
         FileNotFoundError. A game whose roots are other folders than the backup's (another game or install) raises
-        DevbenchError before any file changes.
+        DevbenchError before any file changes. A file devbench refuses (executable code, its own config, too large to
+        read) is passed over so the rest are restored, then reported in a DevbenchError with the manifest kept.
         """
         if not self.pending():
             raise FileNotFoundError(f"no backup to restore at {self.manifest}")
@@ -156,15 +157,28 @@ class Backup:
         kept = {_key(entry["root"], entry["path"]) for entry in manifest["files"]}
         written: list[str] = []
         deleted: list[str] = []
+        refused: list[str] = []
         for entry in manifest["files"]:
+            name = f"{entry['root']}/{entry['path']}"
             data = base64.b64decode(entry["content"])
-            if read_bytes(self.bench, entry["root"], entry["path"]) != data:
-                write_bytes(self.bench, entry["root"], entry["path"], data)
-                written.append(f"{entry['root']}/{entry['path']}")
+            try:
+                if read_bytes(self.bench, entry["root"], entry["path"]) != data:
+                    write_bytes(self.bench, entry["root"], entry["path"], data)
+                    written.append(name)
+            except DevbenchError as error:
+                refused.append(f"{name} ({error})")
         for root, glob in manifest["globs"]:
             for listed in list_files(self.bench, root, glob):
                 if _key(root, listed["path"]) not in kept:
-                    delete_file(self.bench, root, listed["path"])
-                    deleted.append(f"{root}/{listed['path']}")
+                    name = f"{root}/{listed['path']}"
+                    try:
+                        delete_file(self.bench, root, listed["path"])
+                        deleted.append(name)
+                    except DevbenchError as error:
+                        refused.append(f"{name} ({error})")
+        if refused:
+            raise DevbenchError(
+                f"the backup at {self.manifest} is kept: {len(refused)} file(s) were not restored: {'; '.join(refused)}"
+            )
         self.manifest.unlink()
         return written, deleted

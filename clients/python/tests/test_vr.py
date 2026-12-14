@@ -117,6 +117,17 @@ def test_a_refused_stop_is_ignored(bench, tool):
     assert hands.token is None
 
 
+def test_a_stop_that_failed_raises_and_keeps_the_token(fake, bench, tool):
+    hands = Hands(bench, "e2e")
+    hands.start()
+    fake.tools["input"] = lambda args: (500, {"ok": False, "error": "restore failed"})
+
+    with pytest.raises(DevbenchError, match="restore failed"):
+        hands.stop()
+
+    assert hands.token == "t1"
+
+
 def test_with_starts_and_stops(bench, tool):
     with Hands(bench, "e2e") as hands:
         assert hands.token == "t1"

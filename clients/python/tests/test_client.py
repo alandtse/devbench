@@ -60,16 +60,24 @@ def test_body_that_is_not_json_raises(fake, bench):
     assert raised.value.status == 502
 
 
-def test_reconnects_once_when_the_server_dropped_the_connection(fake, bench):
-    fake.tools["ping"] = lambda args: {"ok": True}
-
-    bench.tool("ping")
+def test_a_read_reconnects_once_when_the_server_dropped_the_connection(fake, bench):
+    bench.health()
     fake.drop_next()
-    bench.tool("ping")
-    bench.tool("ping")
+    bench.health()
+    bench.health()
 
     assert fake.connections == 2
     assert len(fake.calls) == 3
+
+
+def test_a_tool_call_never_goes_on_a_reused_connection(fake, bench):
+    fake.tools["ping"] = lambda args: {"ok": True}
+
+    bench.health()
+    bench.tool("ping")
+    bench.tool("ping")
+
+    assert fake.connections == 3
 
 
 def test_refused_fresh_connection_is_not_retried(fake, monkeypatch):

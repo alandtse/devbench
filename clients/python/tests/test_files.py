@@ -230,3 +230,21 @@ def test_restore_into_another_install_is_refused(files, backup):
         backup.restore()
     assert files.writes == [] and files.deletes == []
     assert backup.pending()
+
+
+def test_a_refused_file_does_not_stop_the_rest(fake, files, backup):
+    backup.take()
+    files.files[("mygames", "Mods_Config/Mod/Mod.toml")] = b"changed"
+    files.files[("data", "MCM/Settings/Mod.ini")] = b"changed"
+
+    def refusing(args):
+        if args["action"] == "write" and args["path"].endswith("Mod.toml"):
+            return 403, {"ok": False, "error": "files: refused"}
+        return files(args)
+
+    fake.tools["files"] = refusing
+
+    with pytest.raises(DevbenchError, match=r"1 file\(s\) were not restored: mygames/Mods_Config/Mod/Mod.toml"):
+        backup.restore()
+    assert files.files[("data", "MCM/Settings/Mod.ini")] == b"[Main]\r\n"
+    assert backup.pending()

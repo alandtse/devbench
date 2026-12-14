@@ -108,12 +108,15 @@ class Devbench:
 
     def _request(self, method: str, path: str, body: Any = None) -> tuple[int, bytes]:
         """
-        Send one request on the kept-alive connection and return the status and the raw body. Only a reused
-        connection the game dropped (it restarted, or closed an idle socket) is opened again and sent once more: the
-        game never ran that request. A timeout is not retried, since the game may still be running the call.
+        Send one request and return the status and the raw body. Only a read (GET) goes on a kept-alive connection,
+        and is sent once more when the game had dropped it. Anything else opens its own, so it is never sent twice:
+        a connection that fails mid-answer may already have run it. A timeout is not retried, since the game may
+        still be running the call.
         """
         payload = json.dumps(body).encode("utf-8") if body is not None else None
         headers = {"Content-Type": "application/json"} if payload is not None else {}
+        if method != "GET":
+            self.close()
         while True:
             if self._connection is None:
                 self._connection = http.client.HTTPConnection(HOST, self.port, timeout=self.timeout)
