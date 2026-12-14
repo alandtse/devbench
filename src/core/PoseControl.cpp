@@ -455,13 +455,18 @@ namespace dvb::PoseControl
 		WriteLeftHanded(target);
 		const auto    deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(HL::kSwapTimeoutMs);
 		HL::WandSlots now = before;
-		while (true) {
-			now = ReadWandSlots();
-			if (HL::Swapped(before, now))
-				return answer(true);
-			if (std::chrono::steady_clock::now() >= deadline)
-				break;
-			std::this_thread::sleep_for(std::chrono::milliseconds(kSwapPollMs));
+		try {
+			while (true) {
+				now = ReadWandSlots();
+				if (HL::Swapped(before, now))
+					return answer(true);
+				if (std::chrono::steady_clock::now() >= deadline)
+					break;
+				std::this_thread::sleep_for(std::chrono::milliseconds(kSwapPollMs));
+			}
+		} catch (...) {
+			WriteLeftHanded(*current);
+			throw;
 		}
 
 		const auto seen = vrhost::LeftHanded();

@@ -1256,6 +1256,79 @@
           }
         }
       }
+    },
+    {
+      "name": "memory",
+      "description": "Read (and, when enabled, write) the game process's memory by ADDRESS EXPRESSION — the reverse-engineering half of the bench, available on every game. Grammar: expr := term (('+'|'-') term)* ; term := '[' expr ']' | 'base' | 0xHEX | DEC. 'base' is the executable's load base and '[x]' dereferences a qword, so an RVA from a Ghidra session pastes in verbatim: addr='base+0x1d98ff0', or addr='[base+0x6239340]+4' to reach a field through a singleton pointer. action='resolve' returns { addr, rva|heap, base } without touching the target — an RVA is reported ONLY for addresses inside the image, so a heap pointer cannot be mistaken for one. action='read' (default) returns 'count' values of 'type' (u8|u16|u32|u64|i32|i64|f32|f64|ptr|bytes|cstr; count capped at 4096, and 'capped' says so). NaN/Inf come back as the strings \"NaN\"/\"Inf\", never as null. 'cstr' returns { value, length, printable } with non-printable bytes escaped as \\xNN, so probing an address that turns out NOT to hold text answers 'printable: false' rather than failing — a scan over unknown memory needs that to be a readable answer. action='write' needs confirm=true AND allowMemoryWrites=true in config.json, and echoes { before, after, held } so you have an undo and can tell a write that stuck from one the engine overwrote. Every access is SEH-guarded: a bad address is a 400 naming the faulting address, never a crash.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "description": "default 'read'",
+            "enum": ["resolve", "read", "write"],
+            "type": "string"
+          },
+          "addr": {
+            "description": "address expression, e.g. 'base+0x1d98ff0' or '[base+0x6239340]+4'",
+            "type": "string"
+          },
+          "confirm": {
+            "description": "write: must be true",
+            "type": "boolean"
+          },
+          "count": {
+            "description": "read: element count (cstr: byte length). Capped at 4096.",
+            "type": "integer"
+          },
+          "type": {
+            "description": "default 'u32'",
+            "enum": [
+              "u8",
+              "u16",
+              "u32",
+              "u64",
+              "i32",
+              "i64",
+              "f32",
+              "f64",
+              "ptr",
+              "bytes",
+              "cstr"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "write: the value, a number in the type's range or a decimal or 0x hex string."
+          }
+        },
+        "required": ["addr"],
+        "type": "object"
+      }
+    },
+    {
+      "name": "log",
+      "description": "Read a script-extender plugin log from Documents/My Games/<game>/<extender>/. action='tail' (default) returns the last 'tail' lines of 'file' (default devbench.log), optionally filtered by 'grep' (a plain substring, applied BEFORE the tail — so grep+tail gives the last N matching lines, not the matches within the last N lines). action='list' enumerates the .log files present. Any plugin's log is readable, which is the point: the mod being debugged is usually not devbench.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "enum": ["tail", "list"],
+            "type": "string"
+          },
+          "file": {
+            "description": "bare filename, default 'devbench.log'",
+            "type": "string"
+          },
+          "grep": {
+            "description": "substring filter applied before the tail",
+            "type": "string"
+          },
+          "tail": {
+            "description": "line count, 1..5000, default 80",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "readOnly": true
     }
   ]
 }

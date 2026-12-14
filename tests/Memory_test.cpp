@@ -135,3 +135,31 @@ TEST_CASE("memory: an address expression is refused past its nesting and length 
 	CHECK(!dvb::mem::ResolveAddress(std::string(257, ' '), address, error));
 	CHECK(error.find("longer") != std::string::npos);
 }
+
+TEST_CASE("memory: a write value must be a whole number inside the type's range")
+{
+	using dvb::json;
+	using dvb::mem::ParseInteger;
+	CHECK(ParseInteger(json(255), 1, false) == 255u);
+	CHECK(!ParseInteger(json(256), 1, false));
+	CHECK(!ParseInteger(json(-1), 1, false));
+	CHECK(ParseInteger(json(-1), 1, true) == 0xFFu);
+	CHECK(ParseInteger(json(-128), 1, true) == 0x80u);
+	CHECK(!ParseInteger(json(-129), 1, true));
+	CHECK(!ParseInteger(json(128), 1, true));
+	CHECK(ParseInteger(json("0xFF"), 1, true) == 0xFFu);
+	CHECK(!ParseInteger(json("0x100"), 1, false));
+	CHECK(ParseInteger(json("-2"), 4, true) == 0xFFFFFFFEu);
+	CHECK(ParseInteger(json("18446744073709551615"), 8, false) == ~0ull);
+	CHECK(!ParseInteger(json("abc"), 4, false));
+	CHECK(!ParseInteger(json("12abc"), 4, false));
+	CHECK(!ParseInteger(json(""), 4, false));
+	CHECK(!ParseInteger(json(1.5), 4, false));
+}
+
+TEST_CASE("memory: a write needs the setting and confirm=true")
+{
+	CHECK(dvb::mem::WriteRefusal(false, true).status == 403);
+	CHECK(dvb::mem::WriteRefusal(true, false).status == 400);
+	CHECK(dvb::mem::WriteRefusal(true, true).status == 0);
+}

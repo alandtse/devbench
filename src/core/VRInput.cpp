@@ -88,17 +88,18 @@ namespace dvb
 		 * whether devbench sits closest to the runtime on that slot.
 		 */
 		template <class Fn>
-		Fn PatchSlot(void* a_object, std::size_t a_slot, const char* a_name, Fn a_hook)
+		void PatchSlot(void* a_object, std::size_t a_slot, const char* a_name, Fn a_hook, Fn& a_original)
 		{
 			auto** vtable = *static_cast<void***>(a_object);
 			DWORD  oldProtect = 0;
 			VirtualProtect(&vtable[a_slot], sizeof(void*), PAGE_EXECUTE_READWRITE, &oldProtect);
 			void* previous = vtable[a_slot];
-			vtable[a_slot] = reinterpret_cast<void*>(a_hook);
+			// before the slot: the game calls the hook from its own threads as soon as it is in
+			a_original = reinterpret_cast<Fn>(previous);
+			InterlockedExchangePointer(&vtable[a_slot], reinterpret_cast<void*>(a_hook));
 			VirtualProtect(&vtable[a_slot], sizeof(void*), oldProtect, &oldProtect);
 			const HMODULE runtime = ModuleOf(vtable);
 			g_hookSlots.push_back({ a_name, runtime && ModuleOf(previous) == runtime });
-			return reinterpret_cast<Fn>(previous);
 		}
 
 		json HooksJson()
@@ -1097,18 +1098,18 @@ namespace dvb
 			if (!system || !compositor)
 				return false;
 
-			g_waitGetPoses = PatchSlot(compositor, kIVRCompositorWaitGetPosesSlot, "WaitGetPoses", &WaitGetPosesHook);
-			g_getLastPoses = PatchSlot(compositor, kIVRCompositorGetLastPosesSlot, "GetLastPoses", &GetLastPosesHook);
+			PatchSlot(compositor, kIVRCompositorWaitGetPosesSlot, "WaitGetPoses", &WaitGetPosesHook, g_waitGetPoses);
+			PatchSlot(compositor, kIVRCompositorGetLastPosesSlot, "GetLastPoses", &GetLastPosesHook, g_getLastPoses);
 
-			g_getTrackingPose = PatchSlot(system, kIVRSystemGetDeviceToAbsoluteTrackingPoseSlot, "GetDeviceToAbsoluteTrackingPose", &GetTrackingPoseHook);
-			g_roleIndex = PatchSlot(system, kIVRSystemGetTrackedDeviceIndexForControllerRoleSlot, "GetTrackedDeviceIndexForControllerRole", &RoleIndexHook);
-			g_indexRole = PatchSlot(system, kIVRSystemGetControllerRoleForTrackedDeviceIndexSlot, "GetControllerRoleForTrackedDeviceIndex", &IndexRoleHook);
-			g_deviceClass = PatchSlot(system, kIVRSystemGetTrackedDeviceClassSlot, "GetTrackedDeviceClass", &DeviceClassHook);
-			g_connected = PatchSlot(system, kIVRSystemIsTrackedDeviceConnectedSlot, "IsTrackedDeviceConnected", &ConnectedHook);
-			g_int32Property = PatchSlot(system, kIVRSystemGetInt32TrackedDevicePropertySlot, "GetInt32TrackedDeviceProperty", &Int32PropertyHook);
-			g_uint64Property = PatchSlot(system, kIVRSystemGetUint64TrackedDevicePropertySlot, "GetUint64TrackedDeviceProperty", &Uint64PropertyHook);
-			g_controllerState = PatchSlot(system, kIVRSystemGetControllerStateSlot, "GetControllerState", &ControllerStateHook);
-			g_controllerStatePose = PatchSlot(system, kIVRSystemGetControllerStateWithPoseSlot, "GetControllerStateWithPose", &ControllerStatePoseHook);
+			PatchSlot(system, kIVRSystemGetDeviceToAbsoluteTrackingPoseSlot, "GetDeviceToAbsoluteTrackingPose", &GetTrackingPoseHook, g_getTrackingPose);
+			PatchSlot(system, kIVRSystemGetTrackedDeviceIndexForControllerRoleSlot, "GetTrackedDeviceIndexForControllerRole", &RoleIndexHook, g_roleIndex);
+			PatchSlot(system, kIVRSystemGetControllerRoleForTrackedDeviceIndexSlot, "GetControllerRoleForTrackedDeviceIndex", &IndexRoleHook, g_indexRole);
+			PatchSlot(system, kIVRSystemGetTrackedDeviceClassSlot, "GetTrackedDeviceClass", &DeviceClassHook, g_deviceClass);
+			PatchSlot(system, kIVRSystemIsTrackedDeviceConnectedSlot, "IsTrackedDeviceConnected", &ConnectedHook, g_connected);
+			PatchSlot(system, kIVRSystemGetInt32TrackedDevicePropertySlot, "GetInt32TrackedDeviceProperty", &Int32PropertyHook, g_int32Property);
+			PatchSlot(system, kIVRSystemGetUint64TrackedDevicePropertySlot, "GetUint64TrackedDeviceProperty", &Uint64PropertyHook, g_uint64Property);
+			PatchSlot(system, kIVRSystemGetControllerStateSlot, "GetControllerState", &ControllerStateHook, g_controllerState);
+			PatchSlot(system, kIVRSystemGetControllerStateWithPoseSlot, "GetControllerStateWithPose", &ControllerStatePoseHook, g_controllerStatePose);
 			return true;
 		}
 	}

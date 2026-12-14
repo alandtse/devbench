@@ -311,4 +311,52 @@ namespace dvb::mem
 		a_out = v;
 		return true;
 	}
+
+	std::optional<std::uint64_t> ParseInteger(const json& a_value, std::size_t a_bytes, bool a_signed)
+	{
+		const std::uint64_t all = a_bytes >= 8 ? ~0ull : (1ull << (a_bytes * 8)) - 1;
+		const std::uint64_t maximum = a_signed ? all >> 1 : all;
+		const auto          negative = [&](std::uint64_t a_magnitude) -> std::optional<std::uint64_t> {
+			if (!a_signed || a_magnitude > (all >> 1) + 1)
+				return std::nullopt;
+			return (0 - a_magnitude) & all;
+		};
+
+		if (a_value.is_number_unsigned()) {
+			const auto v = a_value.get<std::uint64_t>();
+			return v <= maximum ? std::optional(v) : std::nullopt;
+		}
+		if (a_value.is_number_integer()) {
+			const auto v = a_value.get<std::int64_t>();
+			if (v < 0)
+				return negative(0 - static_cast<std::uint64_t>(v));
+			return static_cast<std::uint64_t>(v) <= maximum ? std::optional(static_cast<std::uint64_t>(v)) : std::nullopt;
+		}
+		if (!a_value.is_string())
+			return std::nullopt;
+
+		std::string_view text = a_value.get_ref<const std::string&>();
+		const bool       minus = text.starts_with('-');
+		if (minus)
+			text.remove_prefix(1);
+		const bool hex = text.starts_with("0x") || text.starts_with("0X");
+		if (hex)
+			text.remove_prefix(2);
+		std::uint64_t v = 0;
+		const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), v, hex ? 16 : 10);
+		if (text.empty() || ec != std::errc{} || end != text.data() + text.size())
+			return std::nullopt;
+		if (minus)
+			return negative(v);
+		return v <= (hex ? all : maximum) ? std::optional(v) : std::nullopt;
+	}
+
+	Refusal WriteRefusal(bool a_writesAllowed, bool a_confirmed)
+	{
+		if (!a_writesAllowed)
+			return { 403, "memory: writes are disabled — set allowMemoryWrites=true in config.json" };
+		if (!a_confirmed)
+			return { 400, "memory: a write needs confirm=true (guards against a typo'd read)" };
+		return {};
+	}
 }

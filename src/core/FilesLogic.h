@@ -48,6 +48,16 @@ namespace dvb::FilesLogic
 
 	bool IsOwnSettings(const std::filesystem::path& a_file, const std::filesystem::path& a_pluginDir);
 
+	/// Why a write or delete of an existing path is refused, with its HTTP status; status 0 allows it.
+	/// a_why follows the file's quoted name in the message.
+	struct Refusal
+	{
+		int              status = 0;
+		std::string_view why;
+	};
+	Refusal RefuseWrite(bool a_ownSettings, bool a_exists, bool a_overwrite);
+	Refusal RefuseDelete(bool a_ownSettings, bool a_confirmed);
+
 	/// What writing a file's bytes in place did: all of them written, nothing (it would not
 	/// open), or a part, which leaves the file damaged.
 	enum class Written

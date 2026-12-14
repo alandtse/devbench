@@ -147,31 +147,29 @@ namespace dvb::tools
 			out["type"] = type;
 
 			if (action == "write") {
-				if (!g_allowWrites)
-					throw ToolError(403, "memory: writes are disabled — set allowMemoryWrites=true in config.json");
-				if (!a_args.value("confirm", false))
-					throw ToolError(400, "memory: a write needs confirm=true (guards against a typo'd read)");
+				if (const auto refused = mem::WriteRefusal(g_allowWrites, a_args.value("confirm", false)); refused.status != 0)
+					throw ToolError(refused.status, refused.why);
 				if (type == "cstr" || type == "bytes")
 					throw ToolError(400, "memory: write takes one scalar (u8/u16/u32/u64/i32/i64/f32/f64)");
 				if (!a_args.contains("value"))
 					throw ToolError(400, "memory: 'value' is required for a write");
 
 				std::uint8_t bytes[8]{};
-				if (type == "f32") {
-					const auto f = a_args["value"].get<float>();
-					std::memcpy(bytes, &f, 4);
-				} else if (type == "f64") {
-					const auto d = a_args["value"].get<double>();
-					std::memcpy(bytes, &d, 8);
-				} else {
-					// Accept a decimal number or a "0x..." string, so a value copied out
-					// of a disassembler pastes in unchanged.
-					std::uint64_t v = 0;
-					if (a_args["value"].is_string())
-						v = std::strtoull(a_args["value"].get<std::string>().c_str(), nullptr, 0);
+				const auto&  value = a_args["value"];
+				if (type == "f32" || type == "f64") {
+					if (!value.is_number())
+						throw ToolError(400, "memory: an " + type + " write needs a number");
+					const auto d = value.get<double>();
+					const auto f = static_cast<float>(d);
+					if (type == "f32")
+						std::memcpy(bytes, &f, 4);
 					else
-						v = a_args["value"].get<std::uint64_t>();
-					std::memcpy(bytes, &v, stride);
+						std::memcpy(bytes, &d, 8);
+				} else {
+					const auto v = mem::ParseInteger(value, stride, type == "i32" || type == "i64");
+					if (!v)
+						throw ToolError(400, "memory: 'value' " + value.dump() + " is not a " + type);
+					std::memcpy(bytes, &*v, stride);
 				}
 
 				std::uint8_t before[8]{};
@@ -272,10 +270,10 @@ namespace dvb::tools
 					if (!e.is_regular_file(ec) || e.path().extension() != ".log")
 						continue;
 					files.push_back(json{
-						{ "file", e.path().filename().string() },
+						{ "file", Utf8(e.path().filename()) },
 						{ "bytes", static_cast<std::uint64_t>(e.file_size(ec)) } });
 				}
-				return json{ { "dir", dir.string() }, { "count", files.size() }, { "logs", std::move(files) } };
+				return json{ { "dir", Utf8(dir) }, { "count", files.size() }, { "logs", std::move(files) } };
 			}
 
 			if (action != "tail")
@@ -285,14 +283,15 @@ namespace dvb::tools
 			// plugin's log in the same directory is fair game, which is what makes this
 			// useful for debugging a mod that is NOT devbench.
 			std::string name = a_args.value("file", std::string("devbench.log"));
-			if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
-				name.find("..") != std::string::npos)
+			// a drive or a folder would read outside the log folder
+			const auto named = FilesLogic::SplitRelativePath(name, false);
+			if (!named.error.empty() || named.segments.size() != 1 || named.segments.front() != name)
 				throw ToolError(400, "log: 'file' must be a bare filename in the extender's log directory");
 
-			const auto    path = dir / name;
+			const auto    path = dir / std::u8string_view(reinterpret_cast<const char8_t*>(name.data()), name.size());
 			std::ifstream in(path);
 			if (!in)
-				throw ToolError(404, "log: cannot open " + path.string());
+				throw ToolError(404, "log: cannot open " + Utf8(path));
 
 			std::int64_t      tail = std::clamp<std::int64_t>(a_args.value("tail", 80), 1, 5000);
 			const std::string needle = a_args.value("grep", std::string{});
@@ -310,7 +309,7 @@ namespace dvb::tools
 			}
 
 			return json{
-				{ "file", path.string() },
+				{ "file", Utf8(path) },
 				{ "linesScanned", scanned },
 				{ "returned", keep.size() },
 				{ "lines", keep }
@@ -494,11 +493,9 @@ namespace dvb::tools
 					throw ToolError(422, std::format("files: {} bytes is more than the {} a write takes", content.size(), kMaxFileBytes));
 				if (std::filesystem::is_directory(file, ec))
 					throw ToolError(409, "files: '" + relative + "' is a folder");
-				if (FilesLogic::IsOwnSettings(file, host::DataDir()))
-					throw ToolError(403, "files: '" + relative + "' is devbench's own settings, which files only reads");
 				const bool existed = std::filesystem::exists(file, ec);
-				if (existed && !a_args.value("overwrite", false))
-					throw ToolError(409, "files: '" + relative + "' exists; pass overwrite=true to replace it");
+				if (const auto refused = FilesLogic::RefuseWrite(FilesLogic::IsOwnSettings(file, host::DataDir()), existed, a_args.value("overwrite", false)); refused.status != 0)
+					throw ToolError(refused.status, std::format("files: '{}' {}", relative, refused.why));
 				std::filesystem::create_directories(file.parent_path(), ec);
 				if (ec)
 					throw ToolError(500, "files: cannot create the folder of '" + relative + "': " + ec.message());
@@ -518,10 +515,8 @@ namespace dvb::tools
 				}
 				if (!std::filesystem::is_regular_file(file, ec))
 					throw ToolError(409, "files: '" + relative + "' is not a file; only a file is deleted");
-				if (FilesLogic::IsOwnSettings(file, host::DataDir()))
-					throw ToolError(403, "files: '" + relative + "' is devbench's own settings, which files only reads");
-				if (!a_args.value("confirm", false))
-					throw ToolError(400, "files: a delete needs confirm=true");
+				if (const auto refused = FilesLogic::RefuseDelete(FilesLogic::IsOwnSettings(file, host::DataDir()), a_args.value("confirm", false)); refused.status != 0)
+					throw ToolError(refused.status, std::format("files: '{}' {}", relative, refused.why));
 				if (!std::filesystem::remove(file, ec) || ec)
 					throw ToolError(500, "files: cannot delete '" + relative + "': " + ec.message());
 				dlog::info("files: deleted {} '{}'", rootName, relative);
@@ -547,17 +542,28 @@ namespace dvb::tools
 				throw ToolError(400, std::format("quit: 'killAfterMs' must be an integer from 0 to {}", kMaxKillAfterMs));
 			const auto killAfterMs = raw.get<std::int64_t>();
 
-			const auto refused = MainThread::RunAndWait([]() -> json { return host::RequestQuit(); }).get<std::string>();
-			if (!refused.empty())
-				throw ToolError(500, "quit: " + refused);
-
-			if (killAfterMs > 0) {
+			const auto killAfter = [killAfterMs] {
+				if (killAfterMs <= 0)
+					return;
 				std::thread([killAfterMs] {
 					std::this_thread::sleep_for(std::chrono::milliseconds(killAfterMs));
 					dlog::warn("quit: still running {} ms after the quit; terminating the process", killAfterMs);
 					::TerminateProcess(::GetCurrentProcess(), 1);
 				}).detach();
+			};
+			try {
+				const auto refused = MainThread::RunAndWait([]() -> json { return host::RequestQuit(); }).get<std::string>();
+				if (!refused.empty())
+					throw ToolError(500, "quit: " + refused);
+			} catch (const MainThread::TaskTimeout&) {
+				if (killAfterMs <= 0)
+					throw;
+				// a hung main thread is what the watchdog is for; a recovering one still quits cleanly
+				dlog::warn("quit: the main thread did not answer");
+				MainThread::Post([] { host::RequestQuit(); });
 			}
+			killAfter();
+
 			const auto pid = static_cast<int>(::GetCurrentProcessId());
 			dlog::info("quit: requested (pid {}, killAfterMs {})", pid, killAfterMs);
 			return json{ { "pid", pid }, { "quitting", true }, { "killAfterMs", killAfterMs } };
@@ -612,7 +618,7 @@ namespace dvb::tools
 									{ "addr", json{ { "type", "string" }, { "description", "address expression, e.g. 'base+0x1d98ff0' or '[base+0x6239340]+4'" } } },
 									{ "type", json{ { "type", "string" }, { "enum", json::array({ "u8", "u16", "u32", "u64", "i32", "i64", "f32", "f64", "ptr", "bytes", "cstr" }) }, { "description", "default 'u32'" } } },
 									{ "count", json{ { "type", "integer" }, { "description", "read: element count (cstr: byte length). Capped at 4096." } } },
-									{ "value", json{ { "description", "write: the value. A string is parsed with strtoull, so \"0x41\" works." } } },
+									{ "value", json{ { "description", "write: the value, a number in the type's range or a decimal or 0x hex string." } } },
 									{ "confirm", json{ { "type", "boolean" }, { "description", "write: must be true" } } } } },
 				{ "required", json::array({ "addr" }) }
 			};

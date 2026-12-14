@@ -216,12 +216,21 @@ TEST_CASE("a create-only readback makes the staging texture and queues no copy")
 {
 	if (!EnsureWarp())
 		return;
-	ID3D11Texture2D* target = MakeTarget(4, 2, DXGI_FORMAT_R8G8B8A8_UNORM);
-	std::string      err;
-	auto             pending = dvb::gfx::BeginReadback(target, err, false);
+	const std::vector<std::uint32_t> white(8, 0xFFFFFFFF);
+	ID3D11Texture2D*                 target = MakeTarget(4, 2, DXGI_FORMAT_R8G8B8A8_UNORM, &white);
+	std::string                      err;
+	auto                             pending = dvb::gfx::BeginReadback(target, err, false);
 	target->Release();
 	CHECK_MESSAGE(pending.Started(), err.c_str());
 	CHECK(pending.width == 4);
 	CHECK(pending.height == 2);
+
+	// a queued copy would bring the white pixels back
+	dvb::gfx::Surface surface;
+	int               polls = 0;
+	CHECK(PollUntilDone(pending, 0, surface, err, polls) == dvb::gfx::ReadbackPoll::kReady);
+	CHECK(surface.Valid());
+	if (surface.Valid())
+		CHECK((PixelAt(surface, 0, 0) & 0x00FFFFFF) == 0);
 	pending.staging.reset();  // same thread: released, no warning
 }

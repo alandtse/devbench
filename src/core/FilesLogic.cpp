@@ -17,36 +17,37 @@ namespace dvb::FilesLogic
 			return static_cast<char>(std::tolower(static_cast<unsigned char>(a_c)));
 		}
 
+		/// Wildcard matching with one remembered star, so a long pattern neither recurses nor
+		/// takes exponential time: a_isStar items match any run, a_one the rest.
+		template <class Pattern, class Text, class IsStar, class One>
+		bool Wildcard(const Pattern& a_pattern, const Text& a_text, IsStar a_isStar, One a_one)
+		{
+			std::size_t p = 0, t = 0;
+			std::size_t star = a_pattern.size(), resume = 0;
+			while (t < a_text.size()) {
+				if (p < a_pattern.size() && a_isStar(a_pattern[p])) {
+					star = p++;
+					resume = t;
+				} else if (p < a_pattern.size() && a_one(a_pattern[p], a_text[t])) {
+					++p;
+					++t;
+				} else if (star != a_pattern.size()) {
+					p = star + 1;
+					t = ++resume;
+				} else {
+					return false;
+				}
+			}
+			while (p < a_pattern.size() && a_isStar(a_pattern[p]))
+				++p;
+			return p == a_pattern.size();
+		}
+
 		/// Whether one segment matches one pattern segment: '*' is any run of characters and
 		/// '?' one character. Case is ignored, as Windows ignores it.
 		bool SegmentMatch(std::string_view a_pattern, std::string_view a_text)
 		{
-			if (a_pattern.empty())
-				return a_text.empty();
-			if (a_pattern.front() == '*') {
-				for (std::size_t skip = 0; skip <= a_text.size(); ++skip)
-					if (SegmentMatch(a_pattern.substr(1), a_text.substr(skip)))
-						return true;
-				return false;
-			}
-			if (a_text.empty())
-				return false;
-			if (a_pattern.front() != '?' && Lower(a_pattern.front()) != Lower(a_text.front()))
-				return false;
-			return SegmentMatch(a_pattern.substr(1), a_text.substr(1));
-		}
-
-		bool GlobMatchFrom(const std::vector<std::string>& a_pattern, std::size_t a_p, const std::vector<std::string>& a_path, std::size_t a_s)
-		{
-			if (a_p == a_pattern.size())
-				return a_s == a_path.size();
-			if (a_pattern[a_p] == "**") {
-				for (std::size_t s = a_s; s <= a_path.size(); ++s)
-					if (GlobMatchFrom(a_pattern, a_p + 1, a_path, s))
-						return true;
-				return false;
-			}
-			return a_s < a_path.size() && SegmentMatch(a_pattern[a_p], a_path[a_s]) && GlobMatchFrom(a_pattern, a_p + 1, a_path, a_s + 1);
+			return Wildcard(a_pattern, a_text, [](char a_c) { return a_c == '*'; }, [](char a_p, char a_t) { return a_p == '?' || Lower(a_p) == Lower(a_t); });
 		}
 	}
 
@@ -135,7 +136,7 @@ namespace dvb::FilesLogic
 	/// segment for any number of folders, none included. Case is ignored.
 	bool GlobMatch(const std::vector<std::string>& a_pattern, const std::vector<std::string>& a_path)
 	{
-		return GlobMatchFrom(a_pattern, 0, a_path, 0);
+		return Wildcard(a_pattern, a_path, [](const std::string& a_segment) { return a_segment == "**"; }, [](const std::string& a_p, const std::string& a_s) { return SegmentMatch(a_p, a_s); });
 	}
 
 	/// Whether the bytes are well-formed UTF-8, so a read can hand them back as JSON text.
@@ -274,6 +275,29 @@ namespace dvb::FilesLogic
 				out += static_cast<char>(chunk & 0xFF);
 		}
 		return out;
+	}
+
+	namespace
+	{
+		constexpr Refusal kOwnSettings{ 403, "is devbench's own settings, which files only reads" };
+	}
+
+	Refusal RefuseWrite(bool a_ownSettings, bool a_exists, bool a_overwrite)
+	{
+		if (a_ownSettings)
+			return kOwnSettings;
+		if (a_exists && !a_overwrite)
+			return { 409, "exists; pass overwrite=true to replace it" };
+		return {};
+	}
+
+	Refusal RefuseDelete(bool a_ownSettings, bool a_confirmed)
+	{
+		if (a_ownSettings)
+			return kOwnSettings;
+		if (!a_confirmed)
+			return { 400, "is deleted only with confirm=true" };
+		return {};
 	}
 
 	Written WriteInPlace(const std::filesystem::path& a_file, std::string_view a_content)

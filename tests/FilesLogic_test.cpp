@@ -207,3 +207,27 @@ TEST_CASE("a write that fails partway keeps the original")
 	CHECK(Bytes(file) == "original");
 	CHECK(!std::filesystem::exists(folder / "a.ini.devbench-bak"));
 }
+
+TEST_CASE("files: a write or delete is refused without the caller's say-so, and always on devbench's settings")
+{
+	using namespace dvb::FilesLogic;
+	CHECK(RefuseWrite(false, false, false).status == 0);
+	CHECK(RefuseWrite(false, true, false).status == 409);
+	CHECK(RefuseWrite(false, true, true).status == 0);
+	CHECK(RefuseWrite(true, true, true).status == 403);
+	CHECK(RefuseDelete(false, false).status == 400);
+	CHECK(RefuseDelete(false, true).status == 0);
+	CHECK(RefuseDelete(true, true).status == 403);
+}
+
+TEST_CASE("files: a long wildcard pattern neither recurses without limit nor takes forever")
+{
+	std::string deep;
+	for (int i = 0; i < 4000; ++i)
+		deep += "**/";
+	CHECK(Matches(deep + "x.ini", "a/b/x.ini"));
+	CHECK(!Matches(deep + "y.ini", "a/b/x.ini"));
+	CHECK(!Matches(std::string(2000, '*') + "b", std::string(200, 'a')));
+	CHECK(Matches("a*b*c", "aXbYbZc"));
+	CHECK(!Matches("a*b*c", "aXbYbZ"));
+}

@@ -242,10 +242,11 @@ namespace dvb::tools
 				std::function<void(std::string_view)> step;
 				~ReleaseOnTaskThread()
 				{
-					if (!shared->pending.Started())
-						return;
+					// only a task reads pending: one that timed out may still be writing it
 					try {
 						MainThread::RunAndWait([s = shared, log = step]() -> json {
+							if (!s->pending.Started())
+								return nullptr;
 							log("Release(staging): calling");
 							s->pending.staging.reset();
 							log("Release(staging): returned");

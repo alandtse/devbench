@@ -90,7 +90,7 @@
             "type": "string"
           },
           "value": {
-            "description": "write: the value. A string is parsed with strtoull, so \"0x41\" works."
+            "description": "write: the value, a number in the type's range or a decimal or 0x hex string."
           }
         },
         "required": ["addr"],

@@ -5,6 +5,8 @@
 #include <string>
 #include <string_view>
 
+#include "core/Json.h"
+
 // Guarded process-memory access + the address-expression grammar the `memory` tool
 // speaks. Split out of CommonTools.cpp because the SEH-guarded readers must live in
 // functions with no C++ unwinding (MSVC forbids __try alongside objects needing
@@ -58,5 +60,18 @@ namespace dvb::mem
 	///   [base+0x6239340]+4    -> a field of a singleton reached through its pointer
 	/// A dereference that faults fails the parse with the faulting address named,
 	/// rather than returning a number that looks like an answer.
+	/// A write's integer value as the bits to store: a JSON integer in the range of a_bytes
+	/// (signed when a_signed), or a decimal or 0x hex string, which may give a signed type's
+	/// bit pattern. Nothing for anything else.
+	std::optional<std::uint64_t> ParseInteger(const json& a_value, std::size_t a_bytes, bool a_signed);
+
+	/// Why a memory write is refused, with its HTTP status; status 0 allows it.
+	struct Refusal
+	{
+		int         status = 0;
+		const char* why = "";
+	};
+	Refusal WriteRefusal(bool a_writesAllowed, bool a_confirmed);
+
 	bool ResolveAddress(std::string_view a_expr, std::uint64_t& a_out, std::string& a_error);
 }
