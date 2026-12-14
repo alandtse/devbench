@@ -20,8 +20,8 @@ Errors answer {"ok": false, "error": "..."}. The client is `mo2_launch.py` next 
 import ctypes
 import json
 import os
+import subprocess
 import time
-from typing import Optional
 
 import mobase
 from PyQt6.QtCore import QCoreApplication, QSettings, QTimer, qInfo, qWarning
@@ -41,20 +41,15 @@ _kernel32.GetProcessId.restype = ctypes.c_uint32
 def _quote(arg: str) -> str:
     """
     Quotes one argument for MO2, which joins `startApplication`'s list with plain spaces into
-    the command line: an empty argument, or one with whitespace, is wrapped in double quotes
-    unless it already is. Inner quotes are escaped and trailing backslashes doubled, since
-    Windows reads `\\"` as a literal quote (`"C:\\dir\\"` would swallow its closing quote).
+    the command line, by the rules Windows programs split it with. An argument already wrapped
+    in double quotes, with none inside, is passed as it is.
     """
-    if arg and not any(c.isspace() for c in arg):
+    if len(arg) >= 2 and arg[0] == arg[-1] == '"' and '"' not in arg[1:-1]:
         return arg
-    if len(arg) >= 2 and arg[0] == arg[-1] == '"':
-        return arg
-    body = arg.replace('"', '\\"')
-    trailing = len(body) - len(body.rstrip("\\"))
-    return '"' + body + "\\" * trailing + '"'
+    return subprocess.list2cmdline([arg])
 
 
-def _handle_value(handle: object) -> Optional[int]:
+def _handle_value(handle: object) -> int | None:
     """
     Reads `startApplication`'s result as a Windows HANDLE value; None when nothing started.
     The binding hands the HANDLE over as an integer, 0 / -1 for a failed start.
@@ -69,12 +64,12 @@ def _handle_value(handle: object) -> Optional[int]:
 class DevbenchLaunch(mobase.IPlugin):
     def __init__(self):
         super().__init__()
-        self._organizer: Optional[mobase.IOrganizer] = None
-        self._server: Optional[QLocalServer] = None
+        self._organizer: mobase.IOrganizer | None = None
+        self._server: QLocalServer | None = None
         self._pipe = ""
         self._clients: dict[QLocalSocket, bytearray] = {}
         # Title of the program a `run` started, until MO2 stops waiting on it.
-        self._launching: Optional[str] = None
+        self._launching: str | None = None
 
     def init(self, organizer: mobase.IOrganizer) -> bool:
         self._organizer = organizer
@@ -165,7 +160,7 @@ class DevbenchLaunch(mobase.IPlugin):
         try:
             request = json.loads(line.decode("utf-8"))
             if not isinstance(request, dict):
-                raise ValueError("request is not a JSON object")
+                raise ValueError("request is not a JSON object")  # noqa: TRY004 - a ValueError like a bad parse
             response = self._handle(request)
         except Exception as e:  # noqa: BLE001 - any failure is the client's answer
             response = {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -214,7 +209,7 @@ class DevbenchLaunch(mobase.IPlugin):
         settings.endArray()
         return executables
 
-    def _defaultExecutable(self, executables: list[dict]) -> tuple[Optional[dict], str]:
+    def _defaultExecutable(self, executables: list[dict]) -> tuple[dict | None, str]:
         """
         The executable `run` starts without a title: the only one whose binary is a
         script-extender loader. Returns it and "", or None and why there is no default.

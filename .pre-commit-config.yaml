@@ -50,10 +50,10 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.5
     hooks:
-      # Only the client package; the Skyrim suite in tests/http/ is upstream's and stays as is.
+      # Only the client package and the launch tools; the Skyrim suite in tests/http/ is upstream's.
       - id: ruff-check
         args: [--fix]
-        files: ^clients/python/
+        files: ^(clients/python|tools)/
       - id: ruff-format
         files: ^clients/python/
 
