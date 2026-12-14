@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/Refusal.h"
+
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -48,13 +50,7 @@ namespace dvb::FilesLogic
 
 	bool IsOwnSettings(const std::filesystem::path& a_file, const std::filesystem::path& a_pluginDir);
 
-	/// Why a write or delete of an existing path is refused, with its HTTP status; status 0 allows it.
-	/// a_why follows the file's quoted name in the message.
-	struct Refusal
-	{
-		int              status = 0;
-		std::string_view why;
-	};
+	/// Whether a write or delete is refused; why follows the file's quoted name in the message.
 	Refusal RefuseWrite(bool a_ownSettings, bool a_exists, bool a_overwrite);
 	Refusal RefuseDelete(bool a_ownSettings, bool a_confirmed);
 

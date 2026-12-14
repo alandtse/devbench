@@ -148,7 +148,7 @@ namespace dvb::tools
 
 			if (action == "write") {
 				if (const auto refused = mem::WriteRefusal(g_allowWrites, a_args.value("confirm", false)); refused.status != 0)
-					throw ToolError(refused.status, refused.why);
+					throw ToolError(refused.status, std::string(refused.why));
 				if (type == "cstr" || type == "bytes")
 					throw ToolError(400, "memory: write takes one scalar (u8/u16/u32/u64/i32/i64/f32/f64)");
 				if (!a_args.contains("value"))
