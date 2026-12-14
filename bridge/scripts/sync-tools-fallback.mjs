@@ -44,6 +44,8 @@ const FAMILIES = {
       "files",
       "quit",
       "notice",
+      "memory",
+      "log",
     ]),
   },
   fallout4: {

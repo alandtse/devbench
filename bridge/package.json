@@ -12,7 +12,7 @@
     "compile": "bun build --compile --outfile dist/devbench-bridge src/index.ts",
     "start": "node dist/index.js",
     "lint": "eslint .",
-    "test": "node --test test/rest-policy.test.mjs"
+    "test": "node --test test/rest-policy.test.mjs && npm run build && node test/list-changed.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0"

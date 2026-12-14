@@ -67,9 +67,9 @@ extracted exe still finds the live game either way.
 }
 ```
 
-For Fallout 4 VR use `--game fo4vr` (flat Fallout 4: `--game fo4`). The Fallout build does
-not ship the exe beside the plugin; it is the same exe for every game, so point `command`
-at any copy (a release archive's, or `npm run compile` here). Running from source works
+For Fallout 4 VR use `--game fo4vr` (flat Fallout 4: `--game fo4`). The Fallout release
+archive ships the exe as `F4SE/Plugins/devbench/devbench-bridge.exe`; it is the same exe for
+every game, so point `command` at any copy (or `npm run compile` here). Running from source works
 too: `"command": "<node.exe>", "args": ["<repo>/bridge/dist/index.js", "--game", "fo4vr"]`.
 
 Running more than one game at once? Add one entry per game (`--game se|vr|fo4|fo4vr`, or
