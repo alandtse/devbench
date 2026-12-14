@@ -33,7 +33,7 @@ repos:
         types_or: [c, c++]
 
   - repo: https://github.com/JohnnyMorganz/stylua
-    rev: v2.6.0
+    rev: v2.7.0
     hooks:
       - id: stylua
         args: ["--config-path", "stylua.toml"]
