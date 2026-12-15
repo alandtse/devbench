@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Copyright (c) 2026 Alan Tse and devbench contributors. See COPYING.LESSER.
 //
-// This interface header and its companion DevBenchAPI.cpp are LGPL-3.0-or-later, so a
-// non-GPL SKSE plugin may vendor them to talk to devbench without becoming GPL,
-// independent of the devbench plugin's GPL-3.0. They are self-contained: drop both
-// files into your plugin (or consume the devbench-api vcpkg port) and build — no other
-// devbench source is needed.
+// This header and DevBenchAPI.cpp are self-contained: drop both files into your plugin
+// (or consume the devbench-api vcpkg port) and build — no other devbench source is needed.
 #pragma once
 
 #include <cstdint>
