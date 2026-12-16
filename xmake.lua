@@ -191,6 +191,7 @@ add_files("src/RecordingActivity.cpp") -- activity contract + input/trajectory i
 add_files("src/DrawStatsLogic.cpp")
 add_files("src/RunStatusLogic.cpp") -- run-status transcript compaction; pure logic
 add_files("src/NodeRecordingLogic.cpp") -- node-name list validation for record nodes; pure logic
+add_files("src/ProbeLogic.cpp") -- frame probe ring, csv/json export and argument checks; pure logic
 add_files("src/SceneBudgetLogic.cpp") -- scene budget slots, scope/sort parsing and cross-check compare; pure logic
 add_headerfiles("tests/*.h")
 set_pcxxheader("tests/pch.h")

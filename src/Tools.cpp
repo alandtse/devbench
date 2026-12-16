@@ -36,6 +36,7 @@
 #include "RunStatusLogic.h"
 #include "SaveDelete.h"
 #include "ScenarioPolicy.h"
+#include "Probe.h"
 #include "SceneBudget.h"
 #include "SceneBudgetLogic.h"
 #include "Server.h"
@@ -3945,6 +3946,7 @@ namespace dvb
 		a_registry.Register(BuildMenuDescriptor(), &MenuHandler);
 		a_registry.Register(Capture::BuildCaptureDescriptor(), &Capture::Handle);
 		a_registry.Register(Gfx::BuildDescriptor(), &Gfx::Handle);
+		a_registry.Register(Probe::BuildDescriptor(), &Probe::Handle);
 		a_registry.Register(Map::BuildDescriptor(), &Map::Handle);
 
 		// When a mod registers a kind/menu/provider, rebuild that base tool's descriptor so the new

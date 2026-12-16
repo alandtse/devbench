@@ -36,6 +36,13 @@ namespace DevBenchAPI
 	// MUST be a plain C function / captureless lambda.
 	using ToolFn = void (*)(void* a_ctx, const char* a_argsJson, void* a_sink, WriteFn a_write);
 
+	// A probe sampler: called on the main thread once per engine frame while the probe is recorded,
+	// so it must be fast and must not block. Write the value to *a_value and return true, or return
+	// false when there is no value this frame. *a_sourceFrame starts as the current engine frame;
+	// set it to the frame the value was measured on when it lands late (a GPU readback), so the
+	// recorded series is not shifted. MUST be a plain C function / captureless lambda.
+	using ProbeFn = bool (*)(void* a_ctx, float* a_value, std::int32_t* a_sourceFrame);
+
 	// Message used to fetch the interface (a fixed, randomly chosen id).
 	struct DevBenchMessage
 	{
@@ -119,6 +126,22 @@ namespace DevBenchAPI
 		//
 		// ABI: appended after PostNotice — call only when GetBuildNumber() >= 13400.
 		virtual bool ClearNotice(const char* a_key) = 0;
+
+		// Registers a named per-frame scalar that the `probe` tool can record and read back as
+		// CSV/JSON. a_name is 1 to 64 characters from A-Z a-z 0-9 _ . : - (prefix it with your
+		// plugin, e.g. "yourmod.grass.flutter.p0"); a_description is shown by `probe action=list`.
+		// The sampler (see ProbeFn) must stay valid until UnregisterProbe. Returns false if the name
+		// is invalid, 32 probes are already registered, or the name existed (it is then replaced).
+		//
+		// ABI: appended after ClearNotice — call only when GetBuildNumber() >= 14200
+		// (devbench 1.42.0).
+		virtual bool RegisterProbe(const char* a_name, const char* a_description, ProbeFn a_sampler, void* a_ctx) = 0;
+
+		// Removes a probe. A running recording keeps its rows and reads that column as empty from
+		// then on. Returns false if there was none.
+		//
+		// ABI: appended after RegisterProbe — call only when GetBuildNumber() >= 14200.
+		virtual bool UnregisterProbe(const char* a_name) = 0;
 	};
 }
 
