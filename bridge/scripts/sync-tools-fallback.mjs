@@ -25,6 +25,7 @@ const CORE_TOOL_NAMES = new Set([
   "actor",
   "forms",
   "gfx",
+  "probe",
   "camera",
   "papyrus",
   "capture",

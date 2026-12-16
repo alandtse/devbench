@@ -464,6 +464,17 @@ if (dvb->GetBuildNumber() >= 13400) {                                // PostNoti
 }
 ```
 
+A plugin can also publish a per-frame number for the `probe` tool to record and read back as CSV or JSON
+(see [docs/frame-probes.md](docs/frame-probes.md)). The sampler runs on the main thread once per engine
+frame and reports the frame each value was measured on:
+
+```cpp
+if (dvb->GetBuildNumber() >= 14200) {                                // RegisterProbe: 1.42.0+
+    dvb->RegisterProbe("yourmod.flutter.p0", "grass flutter at point 0",
+        [](void*, float* a_value, std::int32_t* a_sourceFrame) { *a_value = ReadFlutter(); return true; }, nullptr);
+}
+```
+
 To add a sub-capability **under an existing base tool** — instead of a whole new tool — register an
 extension keyed by a string (keeps the agent-facing surface small). Opted-in base tools: `menu` and
 `inspect`. E.g. expose load-timing data as a custom `inspect` kind:

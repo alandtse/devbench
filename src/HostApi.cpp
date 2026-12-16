@@ -5,6 +5,7 @@
 #include "GameState.h"
 #include "Json.h"
 #include "Notices.h"
+#include "Probe.h"
 #include "TimeScaleControl.h"
 #include "ToolExtensions.h"
 #include "ToolRegistry.h"
@@ -177,6 +178,19 @@ namespace dvb::HostApi
 			bool ClearNotice(const char* a_key) override
 			{
 				return a_key && Notices::Global().Clear(a_key);
+			}
+
+			bool RegisterProbe(const char* a_name, const char* a_description, DevBenchAPI::ProbeFn a_sampler, void* a_ctx) override
+			{
+				const auto result = Probe::Register(a_name, a_description, a_sampler, a_ctx);
+				if (result != Probe::RegisterResult::kRejected)
+					NoteRegistration("probe", a_name, result == Probe::RegisterResult::kReplaced);
+				return result == Probe::RegisterResult::kAdded;
+			}
+
+			bool UnregisterProbe(const char* a_name) override
+			{
+				return Probe::Unregister(a_name);
 			}
 		};
 
