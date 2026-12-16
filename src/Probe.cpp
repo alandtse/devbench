@@ -22,9 +22,9 @@ namespace dvb::Probe
 		struct Entry
 		{
 			std::string          name;
-			std::string          description;  // g_mutex
+			std::string          description;        // g_mutex
 			DevBenchAPI::ProbeFn sampler = nullptr;  // call
-			void*                ctx = nullptr;  // call
+			void*                ctx = nullptr;      // call
 			std::atomic<bool>    alive{ true };
 			std::recursive_mutex call;  // held while the sampler runs, so removal can wait for it
 		};
@@ -93,7 +93,7 @@ namespace dvb::Probe
 
 		json Start(const json& a_args)
 		{
-			const auto frames = static_cast<std::size_t>(IntegerArg(a_args, "frames", kDefaultFrames, 1, kMaxFrames));
+			const auto       frames = static_cast<std::size_t>(IntegerArg(a_args, "frames", kDefaultFrames, 1, kMaxFrames));
 			std::scoped_lock lock{ g_mutex };
 			if (g_recording.load(std::memory_order_relaxed))
 				throw ToolError(409, "a recording is already running; stop it first");
@@ -127,7 +127,7 @@ namespace dvb::Probe
 
 		json Stop(const json& a_args)
 		{
-			const auto id = RecordingIdArg(a_args);
+			const auto       id = RecordingIdArg(a_args);
 			std::scoped_lock lock{ g_mutex };
 			RequireRecording(id);
 			g_recording.store(false, std::memory_order_release);
@@ -163,7 +163,7 @@ namespace dvb::Probe
 
 		json Clear(const json& a_args)
 		{
-			const auto id = RecordingIdArg(a_args);
+			const auto       id = RecordingIdArg(a_args);
 			std::scoped_lock lock{ g_mutex };
 			RequireRecording(id);
 			if (g_recording.load(std::memory_order_relaxed))
@@ -242,7 +242,7 @@ namespace dvb::Probe
 		std::vector<Cell> cells;
 		cells.reserve(columns.size());
 		for (const auto& e : columns) {
-			Cell cell{ std::numeric_limits<float>::quiet_NaN(), -1 };
+			Cell             cell{ std::numeric_limits<float>::quiet_NaN(), -1 };
 			std::scoped_lock call{ e->call };
 			if (e->alive.load(std::memory_order_acquire)) {
 				float        value = 0.0f;
