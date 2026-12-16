@@ -36,8 +36,10 @@ virtual bool UnregisterProbe(const char* a_name) = 0;
   `openshaders.grass.flutter.p0`.
 - `RegisterProbe` returns false if the name already existed (the sampler is replaced) or the name is invalid.
 - At most 32 probes may be registered.
-- A sampler must stay valid until `UnregisterProbe`. Unregistering during a recording ends that column; its
-  rows stay in the buffer.
+- A sampler must stay valid until `UnregisterProbe`, which returns only after a sampler call in flight on
+  another thread has finished, so the context may be freed on return. Unregistering during a recording ends
+  that column for the rest of that recording, even if the name is registered again; its rows stay in the
+  buffer. Registering an existing name swaps the sampler in place and keeps its column.
 
 ## Tool: `probe`
 
@@ -45,13 +47,17 @@ virtual bool UnregisterProbe(const char* a_name) = 0;
 | ------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `list`  | none                                                                                        | registered probes (`name`, `description`) and the recording state |
 | `start` | `names` (default every registered probe), `frames` (ring capacity, default 3600, max 36000) | recording started; refused with 409 while one runs                |
-| `stop`  | none                                                                                        | recording stopped; the buffer is kept                             |
+| `stop`  | optional `recordingId`                                                                      | recording stopped; the buffer is kept                             |
 | `read`  | `format` (`json` default, or `csv`), `sinceFrame`, `limit`                                  | rows with `frame > sinceFrame`, oldest first                      |
-| `clear` | none                                                                                        | empties the buffer; refused while recording                       |
+| `clear` | optional `recordingId`                                                                      | empties the buffer; refused while recording                       |
 
 A row is `frame` (engine frame counter), `gameMs` (devbench game clock, which honors time scale and the fixed
 step), then one value per probe. A probe with no value this frame reads `null` in JSON and empty in CSV.
 With `includeSource=true`, each probe also gets a `<name>.srcFrame` column.
+
+`start` returns a `recordingId`. `stop`, `read` and `clear` take it optionally and answer 409 when it is no
+longer the current recording, so a client resuming late cannot act on a recording another client started.
+Integer arguments are range checked and refused with 400 rather than truncated.
 
 `read` also reports `rows`, `capacity`, `dropped` (rows overwritten by the ring), `missedFrames` (engine frames
 that passed with no row, for example a loading screen or a stall), and `recording`.

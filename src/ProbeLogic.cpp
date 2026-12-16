@@ -1,5 +1,7 @@
 #include "ProbeLogic.h"
 
+#include "VRInputState.h"
+
 #include <cmath>
 #include <format>
 #include <limits>
@@ -113,16 +115,11 @@ namespace dvb::ProbeLogic
 		return json{ { "columns", std::move(columns) }, { "rows", std::move(rows) } };
 	}
 
-	std::optional<std::size_t> ParseFrames(const json& a_args)
+	std::int64_t ParseIntegerArgument(const json& a_args, const char* a_name, std::int64_t a_default,
+		std::int64_t a_minimum, std::int64_t a_maximum)
 	{
-		const auto it = a_args.find("frames");
-		if (it == a_args.end() || it->is_null())
-			return kDefaultFrames;
-		if (!it->is_number_integer())
-			return std::nullopt;
-		const auto n = it->get<long long>();
-		if (n < 1 || n > static_cast<long long>(kMaxFrames))
-			return std::nullopt;
-		return static_cast<std::size_t>(n);
+		if (const auto it = a_args.find(a_name); it == a_args.end() || it->is_null())
+			return a_default;
+		return ParseBoundedIntegerArgument(a_args, a_name, a_default, a_minimum, a_maximum);
 	}
 }

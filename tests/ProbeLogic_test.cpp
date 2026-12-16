@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 using namespace dvb::ProbeLogic;
 using dvb::json;
@@ -114,13 +115,28 @@ TEST_CASE("probe: json uses null for a missing value")
 	CHECK(out["rows"][0][3].is_null());
 }
 
-TEST_CASE("probe: frames argument")
+TEST_CASE("probe: integer arguments are range checked, never narrowed")
 {
-	CHECK(ParseFrames(json::object()) == kDefaultFrames);
-	CHECK(ParseFrames(json{ { "frames", 120 } }) == 120);
-	CHECK(ParseFrames(json{ { "frames", kMaxFrames } }) == kMaxFrames);
-	CHECK(!ParseFrames(json{ { "frames", 0 } }));
-	CHECK(!ParseFrames(json{ { "frames", kMaxFrames + 1 } }));
-	CHECK(!ParseFrames(json{ { "frames", "many" } }));
-	CHECK(!ParseFrames(json{ { "frames", 1.5 } }));
+	constexpr auto top = static_cast<std::int64_t>(kMaxFrames);
+	CHECK(ParseIntegerArgument(json::object(), "frames", 3600, 1, top) == 3600);
+	CHECK(ParseIntegerArgument(json{ { "frames", nullptr } }, "frames", 3600, 1, top) == 3600);
+	CHECK(ParseIntegerArgument(json{ { "frames", 120 } }, "frames", 3600, 1, top) == 120);
+	CHECK(ParseIntegerArgument(json{ { "frames", top } }, "frames", 3600, 1, top) == top);
+	CHECK(ParseIntegerArgument(json{ { "limit", 0 } }, "limit", 0, 0, top) == 0);
+
+	const auto refused = [&](const json& a_value, std::int64_t a_min) {
+		try {
+			(void)ParseIntegerArgument(json{ { "n", a_value } }, "n", a_min, a_min, top);
+		} catch (const std::invalid_argument&) {
+			return true;
+		}
+		return false;
+	};
+	CHECK(refused(0, 1));
+	CHECK(refused(top + 1, 1));
+	CHECK(refused("many", 1));
+	CHECK(refused(1.5, 1));
+	CHECK(refused(-0.5, 0));
+	CHECK(refused(-1, 0));
+	CHECK(refused(4294967296LL, 0));
 }

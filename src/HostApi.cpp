@@ -182,10 +182,10 @@ namespace dvb::HostApi
 
 			bool RegisterProbe(const char* a_name, const char* a_description, DevBenchAPI::ProbeFn a_sampler, void* a_ctx) override
 			{
-				const bool isNew = Probe::Register(a_name, a_description, a_sampler, a_ctx);
-				if (isNew)
-					NoteRegistration("probe", a_name, false);
-				return isNew;
+				const auto result = Probe::Register(a_name, a_description, a_sampler, a_ctx);
+				if (result != Probe::RegisterResult::kRejected)
+					NoteRegistration("probe", a_name, result == Probe::RegisterResult::kReplaced);
+				return result == Probe::RegisterResult::kAdded;
 			}
 
 			bool UnregisterProbe(const char* a_name) override

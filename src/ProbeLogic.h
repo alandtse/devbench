@@ -72,6 +72,8 @@ namespace dvb::ProbeLogic
 	/// `{ "columns": [...], "rows": [[frame, gameMs, v...], ...] }`; a missing value is null.
 	json ToJson(const std::vector<std::string>& a_names, const std::vector<Row>& a_rows, bool a_includeSource);
 
-	/// A request's `frames` argument: absent gives the default, anything outside 1..kMaxFrames is refused.
-	std::optional<std::size_t> ParseFrames(const json& a_args);
+	/// An optional integer argument: absent or null gives a_default; a non-integer or a value outside
+	/// [a_minimum, a_maximum] throws std::invalid_argument, never wrapping or truncating.
+	std::int64_t ParseIntegerArgument(const json& a_args, const char* a_name, std::int64_t a_default,
+		std::int64_t a_minimum, std::int64_t a_maximum);
 }

@@ -5,10 +5,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <format>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 
 namespace dvb::Probe
 {
@@ -19,27 +22,55 @@ namespace dvb::Probe
 		struct Entry
 		{
 			std::string          name;
-			std::string          description;
-			DevBenchAPI::ProbeFn sampler = nullptr;
-			void*                ctx = nullptr;
+			std::string          description;  // g_mutex
+			DevBenchAPI::ProbeFn sampler = nullptr;  // call
+			void*                ctx = nullptr;  // call
+			std::atomic<bool>    alive{ true };
+			std::recursive_mutex call;  // held while the sampler runs, so removal can wait for it
 		};
+		using EntryPtr = std::shared_ptr<Entry>;
 
 		std::mutex                          g_mutex;
-		std::vector<Entry>                  g_entries;
+		std::vector<EntryPtr>               g_entries;
+		std::vector<EntryPtr>               g_columns;  // the entries bound to the current recording
 		std::optional<Ring>                 g_ring;
 		std::unique_ptr<GameClock::Engaged> g_engaged;
 		std::atomic<bool>                   g_recording{ false };
+		std::uint64_t                       g_recordingId = 0;
 
-		const Entry* Find(std::string_view a_name)
+		EntryPtr Find(std::string_view a_name)
 		{
-			const auto it = std::ranges::find(g_entries, a_name, &Entry::name);
-			return it == g_entries.end() ? nullptr : &*it;
+			const auto it = std::ranges::find_if(g_entries, [&](const EntryPtr& a_e) { return a_e->name == a_name; });
+			return it == g_entries.end() ? nullptr : *it;
+		}
+
+		std::int64_t IntegerArg(const json& a_args, const char* a_name, std::int64_t a_default, std::int64_t a_min, std::int64_t a_max)
+		{
+			try {
+				return ParseIntegerArgument(a_args, a_name, a_default, a_min, a_max);
+			} catch (const std::invalid_argument& e) {
+				throw ToolError(400, e.what());
+			}
+		}
+
+		std::optional<std::uint64_t> RecordingIdArg(const json& a_args)
+		{
+			if (const auto it = a_args.find("recordingId"); it == a_args.end() || it->is_null())
+				return std::nullopt;
+			return static_cast<std::uint64_t>(IntegerArg(a_args, "recordingId", 0, 1, std::numeric_limits<std::int64_t>::max()));
+		}
+
+		void RequireRecording(const std::optional<std::uint64_t>& a_id)
+		{
+			if (a_id && (!g_ring || *a_id != g_recordingId))
+				throw ToolError(409, std::format("recording {} is not the current recording; it was replaced or cleared", *a_id));
 		}
 
 		json State()
 		{
 			json out = json{ { "recording", g_recording.load(std::memory_order_relaxed) } };
 			if (g_ring) {
+				out["recordingId"] = g_recordingId;
 				out["names"] = g_ring->Names();
 				out["rows"] = g_ring->Size();
 				out["capacity"] = g_ring->Capacity();
@@ -54,7 +85,7 @@ namespace dvb::Probe
 			std::scoped_lock lock{ g_mutex };
 			json             probes = json::array();
 			for (const auto& e : g_entries)
-				probes.push_back(json{ { "name", e.name }, { "description", e.description } });
+				probes.push_back(json{ { "name", e->name }, { "description", e->description } });
 			json out = State();
 			out["probes"] = std::move(probes);
 			return out;
@@ -62,40 +93,46 @@ namespace dvb::Probe
 
 		json Start(const json& a_args)
 		{
-			const auto frames = ParseFrames(a_args);
-			if (!frames)
-				throw ToolError(400, std::format("frames must be an integer from 1 to {}", kMaxFrames));
+			const auto frames = static_cast<std::size_t>(IntegerArg(a_args, "frames", kDefaultFrames, 1, kMaxFrames));
 			std::scoped_lock lock{ g_mutex };
 			if (g_recording.load(std::memory_order_relaxed))
 				throw ToolError(409, "a recording is already running; stop it first");
-			std::vector<std::string> names;
+			std::vector<EntryPtr> columns;
 			if (const auto it = a_args.find("names"); it != a_args.end() && !it->is_null()) {
 				if (!it->is_array())
 					throw ToolError(400, "names must be an array of probe names");
 				for (const auto& n : *it) {
 					const auto name = n.is_string() ? n.get<std::string>() : std::string{};
-					if (!Find(name))
+					const auto entry = Find(name);
+					if (!entry)
 						throw ToolError(404, std::format("no probe named '{}'; probe action=list shows the registered ones", name));
-					if (std::ranges::find(names, name) == names.end())
-						names.push_back(name);
+					if (std::ranges::find(columns, entry) == columns.end())
+						columns.push_back(entry);
 				}
 			} else {
-				for (const auto& e : g_entries)
-					names.push_back(e.name);
+				columns = g_entries;
 			}
-			if (names.empty())
+			if (columns.empty())
 				throw ToolError(422, "no probes are registered, so there is nothing to record");
-			g_ring.emplace(std::move(names), *frames);
+			std::vector<std::string> names;
+			for (const auto& e : columns)
+				names.push_back(e->name);
+			g_ring.emplace(std::move(names), frames);
+			g_columns = std::move(columns);
+			++g_recordingId;
 			g_engaged = std::make_unique<GameClock::Engaged>();
 			g_recording.store(true, std::memory_order_release);
 			return State();
 		}
 
-		json Stop()
+		json Stop(const json& a_args)
 		{
+			const auto id = RecordingIdArg(a_args);
 			std::scoped_lock lock{ g_mutex };
+			RequireRecording(id);
 			g_recording.store(false, std::memory_order_release);
 			g_engaged.reset();
+			g_columns.clear();
 			return State();
 		}
 
@@ -105,20 +142,17 @@ namespace dvb::Probe
 			if (format != "json" && format != "csv")
 				throw ToolError(400, "format must be 'json' or 'csv'");
 			std::optional<std::int32_t> since;
-			if (const auto it = a_args.find("sinceFrame"); it != a_args.end() && !it->is_null()) {
-				if (!it->is_number_integer())
-					throw ToolError(400, "sinceFrame must be an integer");
-				since = it->get<std::int32_t>();
-			}
-			const auto limit = a_args.value("limit", 0);
-			if (limit < 0)
-				throw ToolError(400, "limit must be 0 (all) or more");
+			if (const auto it = a_args.find("sinceFrame"); it != a_args.end() && !it->is_null())
+				since = static_cast<std::int32_t>(IntegerArg(a_args, "sinceFrame", 0, 0, std::numeric_limits<std::int32_t>::max()));
+			const auto limit = static_cast<std::size_t>(IntegerArg(a_args, "limit", 0, 0, kMaxFrames));
 			const bool includeSource = a_args.value("includeSource", false);
+			const auto id = RecordingIdArg(a_args);
 
 			std::scoped_lock lock{ g_mutex };
+			RequireRecording(id);
 			if (!g_ring)
 				throw ToolError(409, "nothing recorded yet; probe action=start first");
-			const auto rows = g_ring->Rows(since, static_cast<std::size_t>(limit));
+			const auto rows = g_ring->Rows(since, limit);
 			json       out = State();
 			if (format == "csv")
 				out["csv"] = ToCsv(g_ring->Names(), rows, includeSource);
@@ -127,41 +161,68 @@ namespace dvb::Probe
 			return out;
 		}
 
-		json Clear()
+		json Clear(const json& a_args)
 		{
+			const auto id = RecordingIdArg(a_args);
 			std::scoped_lock lock{ g_mutex };
+			RequireRecording(id);
 			if (g_recording.load(std::memory_order_relaxed))
 				throw ToolError(409, "a recording is running; stop it first");
 			g_ring.reset();
 			return State();
 		}
+
+		void Retire(const EntryPtr& a_entry)
+		{
+			a_entry->alive.store(false, std::memory_order_release);
+			std::scoped_lock wait{ a_entry->call };
+		}
 	}
 
-	bool Register(const char* a_name, const char* a_description, DevBenchAPI::ProbeFn a_sampler, void* a_ctx)
+	RegisterResult Register(const char* a_name, const char* a_description, DevBenchAPI::ProbeFn a_sampler, void* a_ctx)
 	{
 		if (!a_name || !a_sampler || !ValidName(a_name))
-			return false;
-		std::scoped_lock lock{ g_mutex };
-		Entry            entry{ a_name, a_description ? a_description : "", a_sampler, a_ctx };
-		if (auto it = std::ranges::find(g_entries, entry.name, &Entry::name); it != g_entries.end()) {
-			*it = std::move(entry);
-			return false;
+			return RegisterResult::kRejected;
+		for (;;) {
+			EntryPtr existing;
+			{
+				std::scoped_lock lock{ g_mutex };
+				existing = Find(a_name);
+				if (!existing) {
+					if (g_entries.size() >= kMaxProbes)
+						return RegisterResult::kRejected;
+					auto entry = std::make_shared<Entry>();
+					entry->name = a_name;
+					entry->description = a_description ? a_description : "";
+					entry->sampler = a_sampler;
+					entry->ctx = a_ctx;
+					g_entries.push_back(std::move(entry));
+					return RegisterResult::kAdded;
+				}
+				existing->description = a_description ? a_description : "";
+			}
+			std::scoped_lock call{ existing->call };
+			if (!existing->alive.load(std::memory_order_acquire))
+				continue;
+			existing->sampler = a_sampler;
+			existing->ctx = a_ctx;
+			return RegisterResult::kReplaced;
 		}
-		if (g_entries.size() >= kMaxProbes)
-			return false;
-		g_entries.push_back(std::move(entry));
-		return true;
 	}
 
 	bool Unregister(const char* a_name)
 	{
 		if (!a_name)
 			return false;
-		std::scoped_lock lock{ g_mutex };
-		const auto       it = std::ranges::find(g_entries, std::string_view{ a_name }, &Entry::name);
-		if (it == g_entries.end())
-			return false;
-		g_entries.erase(it);
+		EntryPtr entry;
+		{
+			std::scoped_lock lock{ g_mutex };
+			entry = Find(a_name);
+			if (!entry)
+				return false;
+			std::erase(g_entries, entry);
+		}
+		Retire(entry);
 		return true;
 	}
 
@@ -169,29 +230,24 @@ namespace dvb::Probe
 	{
 		if (!g_recording.load(std::memory_order_acquire) || a_frame < 0)
 			return;
-		struct Column
-		{
-			DevBenchAPI::ProbeFn sampler;
-			void*                ctx;
-		};
-		std::vector<Column> columns;
+		std::vector<EntryPtr> columns;
+		std::uint64_t         recordingId = 0;
 		{
 			std::scoped_lock lock{ g_mutex };
-			if (!g_ring)
+			if (!g_ring || !g_recording.load(std::memory_order_relaxed))
 				return;
-			for (const auto& name : g_ring->Names()) {
-				const Entry* e = Find(name);
-				columns.push_back(e ? Column{ e->sampler, e->ctx } : Column{ nullptr, nullptr });
-			}
+			columns = g_columns;
+			recordingId = g_recordingId;
 		}
 		std::vector<Cell> cells;
 		cells.reserve(columns.size());
-		for (const auto& c : columns) {
+		for (const auto& e : columns) {
 			Cell cell{ std::numeric_limits<float>::quiet_NaN(), -1 };
-			if (c.sampler) {
+			std::scoped_lock call{ e->call };
+			if (e->alive.load(std::memory_order_acquire)) {
 				float        value = 0.0f;
 				std::int32_t source = a_frame;
-				if (c.sampler(c.ctx, &value, &source)) {
+				if (e->sampler(e->ctx, &value, &source)) {
 					cell.value = value;
 					cell.sourceFrame = source;
 				}
@@ -199,7 +255,7 @@ namespace dvb::Probe
 			cells.push_back(cell);
 		}
 		std::scoped_lock lock{ g_mutex };
-		if (g_ring && g_recording.load(std::memory_order_relaxed))
+		if (g_ring && g_recording.load(std::memory_order_relaxed) && g_recordingId == recordingId)
 			g_ring->Push(a_frame, a_gameMs, std::move(cells));
 	}
 
@@ -225,6 +281,7 @@ namespace dvb::Probe
 								{ "sinceFrame", json{ { "type", "integer" }, { "description", "read: only rows with a later engine frame" } } },
 								{ "limit", json{ { "type", "integer" }, { "description", "read: most rows to return, oldest first; 0 = all" } } },
 								{ "includeSource", json{ { "type", "boolean" }, { "description", "read: add a <name>.srcFrame column with the frame each value was measured on" } } },
+								{ "recordingId", json{ { "type", "integer" }, { "description", "stop/read/clear: act only on this recording (the recordingId start returned); 409 if it was replaced" } } },
 							} },
 		};
 		return probe;
@@ -238,11 +295,11 @@ namespace dvb::Probe
 		if (action == "start")
 			return Start(a_args);
 		if (action == "stop")
-			return Stop();
+			return Stop(a_args);
 		if (action == "read")
 			return Read(a_args);
 		if (action == "clear")
-			return Clear();
+			return Clear(a_args);
 		throw ToolError(400, "action must be list, start, stop, read or clear");
 	}
 }

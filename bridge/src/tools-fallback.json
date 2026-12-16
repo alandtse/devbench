@@ -630,6 +630,10 @@
           "includeSource": {
             "type": "boolean",
             "description": "read: add a <name>.srcFrame column with the frame each value was measured on"
+          },
+          "recordingId": {
+            "type": "integer",
+            "description": "stop/read/clear: act only on this recording (the recordingId start returned); 409 if it was replaced"
           }
         }
       }

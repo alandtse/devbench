@@ -137,8 +137,10 @@ namespace DevBenchAPI
 		// (devbench 1.42.0).
 		virtual bool RegisterProbe(const char* a_name, const char* a_description, ProbeFn a_sampler, void* a_ctx) = 0;
 
-		// Removes a probe. A running recording keeps its rows and reads that column as empty from
-		// then on. Returns false if there was none.
+		// Removes a probe and returns once any sampler call in flight has finished, so the context
+		// may be freed afterwards. A running recording keeps its rows and reads that column as empty
+		// for the rest of that recording, even if the name is registered again. Returns false if
+		// there was none.
 		//
 		// ABI: appended after RegisterProbe — call only when GetBuildNumber() >= 14200.
 		virtual bool UnregisterProbe(const char* a_name) = 0;
