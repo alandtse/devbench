@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "PrologueScan.h"
+#include "core/PrologueScan.h"
 
 #include <array>
 #include <cstdint>

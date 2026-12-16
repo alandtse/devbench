@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "VRControllerProps.h"
+#include "core/VRControllerProps.h"
 
 using namespace dvb::VRControllerProps;
 

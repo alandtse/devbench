@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "MainThreadTask.h"
+#include "core/MainThreadTask.h"
 
 #include <latch>
 #include <stdexcept>

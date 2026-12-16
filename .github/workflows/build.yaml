@@ -21,3 +21,5 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/_build.yaml
+  build-fallout:
+    uses: ./.github/workflows/_build-fallout.yaml
