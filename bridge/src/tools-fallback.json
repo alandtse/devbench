@@ -593,6 +593,48 @@
       }
     },
     {
+      "name": "probe",
+      "description": "Record named scalar values from plugins once per engine frame and read them back as JSON or CSV, for judging fast motion such as grass flutter without screenshots. action='list' shows the registered probes and the recording; 'start' records `names` (default all) into a ring of `frames` rows; 'stop' ends it and keeps the buffer; 'read' returns rows with frame > sinceFrame (format json or csv); 'clear' empties the buffer. A row is the engine frame, the game clock in ms, and one value per probe (null or empty when a probe had none). `missedFrames` counts frames that passed with no row, such as a load or a stall; `dropped` counts rows the ring overwrote. Plugins add probes through the devbench API.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["action"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["list", "start", "stop", "read", "clear"]
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "start: probes to record; default every registered probe"
+          },
+          "frames": {
+            "type": "integer",
+            "description": "start: ring capacity in rows, 1 to 36000; default 3600"
+          },
+          "format": {
+            "type": "string",
+            "enum": ["json", "csv"],
+            "description": "read: default json"
+          },
+          "sinceFrame": {
+            "type": "integer",
+            "description": "read: only rows with a later engine frame"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "read: most rows to return, oldest first; 0 = all"
+          },
+          "includeSource": {
+            "type": "boolean",
+            "description": "read: add a <name>.srcFrame column with the frame each value was measured on"
+          }
+        }
+      }
+    },
+    {
       "name": "map",
       "description": "The player's custom map marker (the waypoint on the map and compass) and Location world markers. action='get' reads the current waypoint { set, x, y, z, worldspace }. 'setWaypoint' places it at a Location's world marker (location) or at x, y, z in a worldspace (default: the player's current one), exactly as a map click does, and returns the final waypoint plus the previous one. 'clearWaypoint' removes it. 'locate' only reads a Location's world marker position, worldspace and radius. A Location whose world marker is not loaded answers 404.",
       "inputSchema": {
