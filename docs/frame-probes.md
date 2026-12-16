@@ -41,13 +41,13 @@ virtual bool UnregisterProbe(const char* a_name) = 0;
 
 ## Tool: `probe`
 
-| action | arguments | result |
-|---|---|---|
-| `list` | none | registered probes (`name`, `description`) and the recording state |
-| `start` | `names` (default every registered probe), `frames` (ring capacity, default 3600, max 36000) | recording started; refused with 409 while one runs |
-| `stop` | none | recording stopped; the buffer is kept |
-| `read` | `format` (`json` default, or `csv`), `sinceFrame`, `limit` | rows with `frame > sinceFrame`, oldest first |
-| `clear` | none | empties the buffer; refused while recording |
+| action  | arguments                                                                                   | result                                                            |
+| ------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `list`  | none                                                                                        | registered probes (`name`, `description`) and the recording state |
+| `start` | `names` (default every registered probe), `frames` (ring capacity, default 3600, max 36000) | recording started; refused with 409 while one runs                |
+| `stop`  | none                                                                                        | recording stopped; the buffer is kept                             |
+| `read`  | `format` (`json` default, or `csv`), `sinceFrame`, `limit`                                  | rows with `frame > sinceFrame`, oldest first                      |
+| `clear` | none                                                                                        | empties the buffer; refused while recording                       |
 
 A row is `frame` (engine frame counter), `gameMs` (devbench game clock, which honors time scale and the fixed
 step), then one value per probe. A probe with no value this frame reads `null` in JSON and empty in CSV.

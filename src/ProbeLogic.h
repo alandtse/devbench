@@ -57,11 +57,11 @@ namespace dvb::ProbeLogic
 		std::vector<Row> Rows(std::optional<std::int32_t> a_sinceFrame, std::size_t a_limit) const;
 
 	private:
-		std::vector<std::string> m_names;
-		std::size_t              m_capacity;
-		std::deque<Row>          m_rows;
-		std::uint64_t            m_dropped = 0;
-		std::uint64_t            m_missed = 0;
+		std::vector<std::string>    m_names;
+		std::size_t                 m_capacity;
+		std::deque<Row>             m_rows;
+		std::uint64_t               m_dropped = 0;
+		std::uint64_t               m_missed = 0;
 		std::optional<std::int32_t> m_lastFrame;
 	};
 

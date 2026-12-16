@@ -18,10 +18,10 @@ namespace dvb::Probe
 
 		struct Entry
 		{
-			std::string             name;
-			std::string             description;
-			DevBenchAPI::ProbeFn    sampler = nullptr;
-			void*                   ctx = nullptr;
+			std::string          name;
+			std::string          description;
+			DevBenchAPI::ProbeFn sampler = nullptr;
+			void*                ctx = nullptr;
 		};
 
 		std::mutex                          g_mutex;
