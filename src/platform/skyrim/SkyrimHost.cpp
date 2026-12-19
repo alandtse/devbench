@@ -4,8 +4,10 @@
 // these plus a tools file, and a diff between them shows exactly what a game owes
 // the core.
 
+#include "GameClock.h"
 #include "core/Host.h"
 #include "core/Log.h"
+#include "core/Probe.h"
 
 #include "Version.h"
 
@@ -52,6 +54,7 @@ namespace dvb::platform
 	void InstallHost()
 	{
 		dlog::SetSink(&SpdlogSink);
+		Probe::SetEngage(+[]() -> std::shared_ptr<void> { return std::make_shared<GameClock::Engaged>(); });
 		host::Install(host::Identity{
 			.game = "skyrim",
 			.extender = "SKSE",

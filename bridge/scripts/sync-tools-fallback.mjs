@@ -31,6 +31,7 @@ const FAMILIES = {
       "actor",
       "forms",
       "gfx",
+      "probe",
       "map",
       "camera",
       "papyrus",

@@ -221,6 +221,8 @@ add_files("src/core/MapLogic.cpp") -- map tool argument validation; pure logic
 add_files("src/core/RunStatusLogic.cpp") -- run-status transcript compaction; pure logic
 add_files("src/core/NodeRecordingLogic.cpp") -- node-name list validation for record nodes; pure logic
 add_files("src/core/FixedStepLogic.cpp") -- fixed-step clamp value and hold/restore decision; pure logic
+add_files("src/core/ProbeLogic.cpp") -- frame probe ring, csv/json export and argument checks; pure logic
+add_files("src/core/Probe.cpp") -- probe registry and recorder; its platform tick is stubbed by the null engage seam
 add_files("src/core/SceneBudgetLogic.cpp") -- scene budget slots, scope/sort parsing and cross-check compare; pure logic
 add_headerfiles("tests/*.h")
 set_pcxxheader("tests/pch.h")

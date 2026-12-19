@@ -3,6 +3,7 @@
 #include "FixedStep.h"
 #include "TimeScaleControl.h"
 #include "core/GameState.h"
+#include "core/Probe.h"
 
 #include <RE/B/BSTimer.h>
 #include <SKSE/SKSE.h>
@@ -85,6 +86,7 @@ namespace dvb::GameClock
 
 		TimeScaleControl::Reconcile();
 		FixedStep::Reconcile();
+		Probe::OnFrame(frame, next.gameMs);
 	}
 
 	void Engage()

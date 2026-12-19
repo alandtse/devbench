@@ -37,6 +37,7 @@
 #include "core/InspectLogic.h"
 #include "core/Json.h"
 #include "core/MainThread.h"
+#include "core/Probe.h"
 #include "core/ReplayTrajectory.h"
 #include "core/RunStatusLogic.h"
 #include "core/ScenarioPolicy.h"
@@ -3951,6 +3952,7 @@ namespace dvb
 		a_registry.Register(BuildMenuDescriptor(), &MenuHandler);
 		a_registry.Register(Capture::BuildCaptureDescriptor(), &Capture::Handle);
 		a_registry.Register(Gfx::BuildDescriptor(), &Gfx::Handle);
+		a_registry.Register(Probe::BuildDescriptor(), &Probe::Handle);
 		a_registry.Register(Map::BuildDescriptor(), &Map::Handle);
 
 		// When a mod registers a kind/menu/provider, rebuild that base tool's descriptor so the new
