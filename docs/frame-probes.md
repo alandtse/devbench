@@ -8,7 +8,8 @@ series gives a real frequency spectrum.
 ## Why a probe and not a burst
 
 `capture action=burst` kept 4 of 72 frames at 2560x1440 because PNG encoding is slower than presentation. A
-probe samples a value the plugin already has, so every frame survives.
+probe samples a value the plugin already has, so it avoids that cost. A frame the clock tick never observes
+still gets no row; `missedFrames` counts those.
 
 ## Who owns what
 
@@ -24,7 +25,8 @@ Appended to `IDevBenchInterface001` after `ClearNotice`; call only when `GetBuil
 // Called on the main thread once per engine frame while the probe is recorded. Must be fast and
 // must not block. Write the value and return true; return false when there is no value this frame.
 // a_sourceFrame is the engine frame the value was measured on: a GPU readback that lands a few
-// frames late reports the frame it describes, so the series is not shifted. Leave it untouched
+// frames late reports the frame it describes. `read` shows that frame only with `includeSource=true`; by default each
+// value sits at the row's sampling frame, so the series is shifted. Leave it untouched
 // (it starts as the current frame) when the value is current.
 using ProbeFn = bool (*)(void* a_ctx, float* a_value, std::int32_t* a_sourceFrame);
 
@@ -65,8 +67,8 @@ that passed with no row, for example a loading screen or a stall), and `recordin
 ## Frame clock
 
 Sampling rides `GameClock::Tick`, which already runs once per engine frame on the main thread. Starting a
-recording engages the clock; stopping releases it. Rows are therefore one per engine frame, in order, and
-`frame` gaps are counted rather than hidden.
+recording engages the clock; stopping releases it. Rows are therefore one per engine frame the tick observes, in order. A frame it skips has no row; those gaps are
+counted in `missedFrames` rather than hidden.
 
 ## Not in this change
 

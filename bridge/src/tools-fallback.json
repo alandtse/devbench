@@ -666,7 +666,7 @@
           },
           "includeSource": {
             "type": "boolean",
-            "description": "read: add a <name>.srcFrame column with the frame each value was measured on"
+            "description": "read: add a <name>.srcFrame column with the frame each value was measured on; without it each value sits at its sampling frame, so a late readback looks shifted"
           },
           "recordingId": {
             "type": "integer",

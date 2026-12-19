@@ -19,7 +19,7 @@ namespace dvb::ProbeLogic
 
 	bool ValidName(std::string_view a_name)
 	{
-		if (a_name.empty() || a_name.size() > kMaxNameLength)
+		if (a_name.empty() || a_name.size() > kMaxNameLength || a_name.ends_with(".srcFrame"))
 			return false;
 		for (const char c : a_name)
 			if (!NameChar(c))

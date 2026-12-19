@@ -26,6 +26,8 @@ TEST_CASE("probe: names")
 	CHECK(!ValidName(""));
 	CHECK(!ValidName("has space"));
 	CHECK(!ValidName("comma,name"));
+	CHECK(!ValidName("x.srcFrame"));  // would collide with the generated source-column label
+	CHECK(ValidName("x.srcFrames"));
 	CHECK(!ValidName(std::string(kMaxNameLength + 1, 'a')));
 	CHECK(ValidName(std::string(kMaxNameLength, 'a')));
 }

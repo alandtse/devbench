@@ -119,10 +119,11 @@ namespace dvb::Probe
 			std::vector<std::string> names;
 			for (const auto& e : columns)
 				names.push_back(e->name);
+			auto engaged = g_engage();
 			g_ring.emplace(std::move(names), frames);
 			g_columns = std::move(columns);
 			++g_recordingId;
-			g_engaged = g_engage();
+			g_engaged = std::move(engaged);
 			g_recording.store(true, std::memory_order_release);
 			return State();
 		}
@@ -207,11 +208,12 @@ namespace dvb::Probe
 					g_entries.push_back(std::move(entry));
 					return RegisterResult::kAdded;
 				}
-				existing->description = a_description ? a_description : "";
 			}
 			std::scoped_lock call{ existing->call };
+			std::scoped_lock lock{ g_mutex };
 			if (!existing->alive.load(std::memory_order_acquire))
 				continue;
+			existing->description = a_description ? a_description : "";
 			existing->sampler = a_sampler;
 			existing->ctx = a_ctx;
 			return RegisterResult::kReplaced;
@@ -255,9 +257,12 @@ namespace dvb::Probe
 			if (e->alive.load(std::memory_order_acquire)) {
 				float        value = 0.0f;
 				std::int32_t source = a_frame;
-				if (e->sampler(e->ctx, &value, &source)) {
-					cell.value = value;
-					cell.sourceFrame = source;
+				try {
+					if (e->sampler(e->ctx, &value, &source)) {
+						cell.value = value;
+						cell.sourceFrame = source;
+					}
+				} catch (...) {
 				}
 			}
 			cells.push_back(cell);
@@ -288,7 +293,7 @@ namespace dvb::Probe
 								{ "format", json{ { "type", "string" }, { "enum", json::array({ "json", "csv" }) }, { "description", "read: default json" } } },
 								{ "sinceFrame", json{ { "type", "integer" }, { "description", "read: only rows with a later engine frame" } } },
 								{ "limit", json{ { "type", "integer" }, { "description", "read: most rows to return, oldest first; 0 = all" } } },
-								{ "includeSource", json{ { "type", "boolean" }, { "description", "read: add a <name>.srcFrame column with the frame each value was measured on" } } },
+								{ "includeSource", json{ { "type", "boolean" }, { "description", "read: add a <name>.srcFrame column with the frame each value was measured on; without it each value sits at its sampling frame, so a late readback looks shifted" } } },
 								{ "recordingId", json{ { "type", "integer" }, { "description", "stop/read/clear: act only on this recording (the recordingId start returned); 409 if it was replaced" } } },
 							} },
 		};
