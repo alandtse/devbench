@@ -4,8 +4,8 @@
 // these plus a tools file, and a diff between them shows exactly what a game owes
 // the core.
 
-#include "core/Host.h"
 #include "GameClock.h"
+#include "core/Host.h"
 #include "core/Log.h"
 #include "core/Probe.h"
 

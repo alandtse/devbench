@@ -29,14 +29,14 @@ namespace dvb::Probe
 		};
 		using EntryPtr = std::shared_ptr<Entry>;
 
-		std::mutex                          g_mutex;
-		std::vector<EntryPtr>               g_entries;
-		std::vector<EntryPtr>               g_columns;  // the entries bound to the current recording
-		std::optional<Ring>                 g_ring;
-		std::shared_ptr<void>                g_engaged;  // held while recording; keeps the platform tick running
-		EngageFn                            g_engage = nullptr;
-		std::atomic<bool>                   g_recording{ false };
-		std::uint64_t                       g_recordingId = 0;
+		std::mutex            g_mutex;
+		std::vector<EntryPtr> g_entries;
+		std::vector<EntryPtr> g_columns;  // the entries bound to the current recording
+		std::optional<Ring>   g_ring;
+		std::shared_ptr<void> g_engaged;  // held while recording; keeps the platform tick running
+		EngageFn              g_engage = nullptr;
+		std::atomic<bool>     g_recording{ false };
+		std::uint64_t         g_recordingId = 0;
 
 		EntryPtr Find(std::string_view a_name)
 		{
