@@ -1,10 +1,10 @@
 # Release pipeline. Every push to main, after a short debounce, runs semantic-release: it
 # reads the Conventional Commit history (squash-merge makes each PR title the commit subject),
-# picks the next version, bumps `local version` in xmake.lua, commits it back to main
+# picks the next version, bumps it in xmake.lua, CMakeLists.txt and vcpkg.json, commits it back to main
 # (with [skip ci] so it doesn't re-trigger), creates the vX.Y.Z tag, and publishes a
 # GitHub Release whose body is the curated changelog. Downstream jobs then build the
-# plugin and the bridge exe, attach the .7z mod archive to that release, and — on the
-# source repo — upload to Nexus with the same changelog.
+# Skyrim and Fallout 4 plugins and the bridge exe, attach one .7z mod archive per game to that
+# release, and — on the source repo — upload each changed game to its Nexus page with the same changelog.
 #
 # Debounce: a leading `debounce` job waits out a short quiet window; each new push cancels the
 # still-sleeping wait and restarts it, so a burst of merges collapses into ONE release instead of
@@ -109,9 +109,17 @@ jobs:
       # Build the exact tagged commit so the compiled-in version matches the tag.
       ref: ${{ needs.semantic-release.outputs.new_release_git_tag }}
 
+  build-fallout:
+    name: Build Fallout release binaries
+    needs: semantic-release
+    if: needs.semantic-release.outputs.new_release_published == 'true'
+    uses: ./.github/workflows/_build-fallout.yaml
+    with:
+      ref: ${{ needs.semantic-release.outputs.new_release_git_tag }}
+
   package:
     name: Package & publish
-    needs: [semantic-release, build]
+    needs: [semantic-release, build, build-fallout]
     if: needs.semantic-release.outputs.new_release_published == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -134,7 +142,32 @@ jobs:
           name: ${{ needs.build.outputs.bridge-artifact-name }}
           path: bin-bridge
 
-      - name: Assemble mod archive
+      - name: Download Fallout binaries
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-fallout.outputs.artifact-name }}
+          path: bin-fallout
+
+      - name: Download Fallout bridge binary
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build-fallout.outputs.bridge-artifact-name }}
+          path: bin-fallout-bridge
+
+      # F4SE/ at the archive root, so MO2 installs it as a mod without asking where the data folder is.
+      - name: Assemble Fallout 4 mod archive
+        id: pkg-fallout
+        run: |
+          set -euo pipefail
+          archive="devbench-fallout4-${{ needs.semantic-release.outputs.new_release_git_tag }}.7z"
+          mkdir -p stage-fallout/F4SE/Plugins/devbench
+          cp bin-fallout/devbench.dll bin-fallout/devbench.pdb stage-fallout/F4SE/Plugins/
+          cp bin-fallout-bridge/devbench-bridge.exe stage-fallout/F4SE/Plugins/devbench/
+          (cd stage-fallout && 7z a -t7z -mx=9 "../$archive" F4SE)
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          7z l "$archive"
+
+      - name: Assemble Skyrim mod archive
         id: pkg
         run: |
           set -euo pipefail
@@ -159,33 +192,62 @@ jobs:
           7z l "${stage}.7z"
 
       # semantic-release created the GitHub Release as a draft (with the changelog as
-      # its body). Attach the .7z, then promote the draft to published — but only now
-      # that the asset exists. If build or packaging had failed, the release would stay
+      # its body). Attach both archives, then promote the draft to published — but only now
+      # that the assets exist. If build or packaging had failed, the release would stay
       # a hidden draft instead of shipping a tagged release with no download. Using gh
       # (not a third-party action) keeps draft handling reliable and trims a dependency.
-      - name: Attach archive and publish release
+      - name: Attach archives and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.semantic-release.outputs.new_release_git_tag }}
           ARCHIVE: ${{ steps.pkg.outputs.archive }}
+          FALLOUT_ARCHIVE: ${{ steps.pkg-fallout.outputs.archive }}
         run: |
-          gh release upload "$TAG" "$ARCHIVE" --clobber
+          gh release upload "$TAG" "$ARCHIVE" "$FALLOUT_ARCHIVE" --clobber
           gh release edit "$TAG" --draft=false
+
+  # One version covers both games, so upload only to the pages whose archive changed since that
+  # game's last successful upload.
+  changes:
+    name: Find changed games
+    needs: semantic-release
+    if: needs.semantic-release.outputs.new_release_published == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      skyrim: ${{ steps.games.outputs.skyrim }}
+      fallout4: ${{ steps.games.outputs.fallout4 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.semantic-release.outputs.new_release_git_tag }}
+          fetch-depth: 0
+
+      - name: Compare with each game's last upload
+        id: games
+        env:
+          TAG: ${{ needs.semantic-release.outputs.new_release_git_tag }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/changed-since-upload.sh "$TAG" | tee -a "$GITHUB_OUTPUT"
 
   # Upload to Nexus, reusing semantic-release's curated notes as the changelog.
   # Default is a dry-run (report only). Set repository variable NEXUS_AUTO_UPLOAD=true
   # (plus the UNEX_* secrets) to make a push-driven release upload for real.
   nexus:
-    name: Nexus upload
-    needs: [semantic-release, build, package]
-    if: needs.semantic-release.outputs.new_release_published == 'true'
+    name: Nexus upload (Skyrim)
+    # write: nexus-upload tags what it uploaded
+    permissions:
+      contents: write
+    needs: [semantic-release, package, changes]
+    if: needs.changes.outputs.skyrim == 'true'
     # Serialize Nexus uploads across runs: the reusable uploader reads the mod's file list
     # (check_existing + previous_file:auto) then writes, which isn't concurrency-safe against one
     # mod page. cancel-in-progress:false so an in-flight upload finishes and a second run queues.
     # (Queue depth is 1: a third release piling on while one uploads and one waits evicts the
     # waiter — its GitHub release/tag survive and re-upload via nexus-upload.yaml. Accepted.)
     concurrency:
-      group: nexus-upload-${{ github.repository }}
+      group: nexus-upload-${{ github.repository }}-skyrim
       cancel-in-progress: false
     uses: ./.github/workflows/nexus-upload.yaml
     with:
@@ -193,6 +255,26 @@ jobs:
       dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'true' && 'false' || 'true' }}
       changelog: ${{ needs.semantic-release.outputs.new_release_notes }}
     # Pass only the secrets nexus-upload declares, rather than inheriting all of them.
+    secrets:
+      UNEX_NEXUSMODS_SESSION_COOKIE: ${{ secrets.UNEX_NEXUSMODS_SESSION_COOKIE }}
+      UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}
+
+  nexus-fallout4:
+    name: Nexus upload (Fallout 4)
+    # write: nexus-upload tags what it uploaded
+    permissions:
+      contents: write
+    needs: [semantic-release, package, changes]
+    if: needs.changes.outputs.fallout4 == 'true'
+    concurrency:
+      group: nexus-upload-${{ github.repository }}-fallout4
+      cancel-in-progress: false
+    uses: ./.github/workflows/nexus-upload.yaml
+    with:
+      tag: ${{ needs.semantic-release.outputs.new_release_git_tag }}
+      game: fallout4
+      dry_run: ${{ vars.NEXUS_AUTO_UPLOAD == 'true' && 'false' || 'true' }}
+      changelog: ${{ needs.semantic-release.outputs.new_release_notes }}
     secrets:
       UNEX_NEXUSMODS_SESSION_COOKIE: ${{ secrets.UNEX_NEXUSMODS_SESSION_COOKIE }}
       UNEX_APIKEY: ${{ secrets.UNEX_APIKEY }}

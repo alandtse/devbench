@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "MainThread.h"
+#include "core/MainThread.h"
 
 #include <array>
 #include <atomic>
@@ -191,7 +191,7 @@ namespace camera_test_REL
 
 #define RE camera_test_RE
 #define REL camera_test_REL
-#include "../src/FreeCamera.cpp"
+#include "../src/platform/skyrim/FreeCamera.cpp"
 #undef REL
 #undef RE
 

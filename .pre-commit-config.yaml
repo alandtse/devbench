@@ -31,6 +31,8 @@ repos:
         # Restrict to C/C++; clang-format v21 errors on JSON without a Json
         # language section, and JSON is already handled by prettier below.
         types_or: [c, c++]
+        # Vendored third-party headers stay byte-for-byte as upstream ships them.
+        exclude: ^extern/openvr/
 
   - repo: https://github.com/JohnnyMorganz/stylua
     rev: v2.7.0
@@ -44,6 +46,16 @@ repos:
       - id: prettier
         types_or: [yaml, markdown, json, ts, javascript]
         exclude: ^(default_recordings/|bridge/dist/)
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.5
+    hooks:
+      # Only the client package and the launch tools; the Skyrim suite in tests/http/ is upstream's.
+      - id: ruff-check
+        args: [--fix]
+        files: ^(clients/python|tools)/
+      - id: ruff-format
+        files: ^clients/python/
 
   - repo: local
     hooks:

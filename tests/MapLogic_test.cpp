@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "MapLogic.h"
+#include "core/MapLogic.h"
 
 using dvb::json;
 using namespace dvb::MapLogic;

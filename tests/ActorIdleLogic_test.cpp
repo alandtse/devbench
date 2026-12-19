@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "ActorIdleLogic.h"
+#include "core/ActorIdleLogic.h"
 
 using namespace dvb;
 using namespace dvb::ActorIdleLogic;

@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "FormSearchLogic.h"
+#include "core/FormSearchLogic.h"
 
 using namespace dvb::FormSearchLogic;
 

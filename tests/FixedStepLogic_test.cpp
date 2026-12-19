@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "FixedStepLogic.h"
+#include "core/FixedStepLogic.h"
 
 using namespace dvb::FixedStepLogic;
 
