@@ -31,7 +31,8 @@ if (auto* dvb = DevBenchAPI::GetDevBenchInterface001()) {
 
 Linking `DevBench::API` puts `DevBenchAPI.h` on the include path and compiles
 `DevBenchAPI.cpp` (the messaging-handshake helper) into your plugin. The API glue is
-**MIT** (`DevBenchAPI.LICENSE.txt`); the devbench plugin itself is GPL-3.0.
+**LGPL-3.0-or-later** (`include/COPYING.LESSER` and `include/COPYING`, installed as the port
+copyright); the devbench plugin itself is GPL-3.0.
 
 ## Interim: local overlay (before devbench has a published REF/SHA512)
 
