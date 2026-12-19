@@ -12,6 +12,11 @@ namespace dvb::FixedStepLogic
 		return a_fps > 0 ? kMsPerSecond / static_cast<float>(a_fps) : 0.0f;
 	}
 
+	float DeltaSecondsFor(float a_clamp)
+	{
+		return a_clamp / kMsPerSecond;
+	}
+
 	Action Decide(const Lease& a_lease, float a_current, Owner a_owner)
 	{
 		if (a_current != a_lease.ours)

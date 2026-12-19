@@ -5,6 +5,7 @@
 
 #include <RE/B/BSTimer.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -96,6 +97,9 @@ namespace dvb::FixedStep
 				}
 				g_hold->lease.previous = timer->clamp;
 				timer->clamp = g_hold->lease.ours;
+				// The engine averages recent deltas, so without this the step ramps in over a burst's first frames.
+				if (timer->smoothingSampleCount >= 3 && timer->smoothingBuffer)
+					std::fill_n(timer->smoothingBuffer, timer->smoothingSampleCount, FixedStepLogic::DeltaSecondsFor(g_hold->lease.ours));
 				g_hold->applied = true;
 				g_appliedCv.notify_all();
 				return;

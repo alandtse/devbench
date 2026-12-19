@@ -8,6 +8,9 @@ namespace dvb::FixedStepLogic
 	/// while it is set.
 	float ClampFor(int a_fps);
 
+	/// a_clamp as the engine records it in its history of frame deltas, in seconds.
+	float DeltaSecondsFor(float a_clamp);
+
 	/// One hold on the engine's clamp: the value devbench wrote and the value it replaced (0, or the player's iFPSClamp).
 	struct Lease
 	{
