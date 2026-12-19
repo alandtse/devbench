@@ -207,7 +207,7 @@ namespace dvb::HostApi
 			{
 				const auto result = Probe::Register(a_name, a_description, a_sampler, a_ctx);
 				if (result != Probe::RegisterResult::kRejected)
-					NoteRegistration("probe", a_name, result == Probe::RegisterResult::kReplaced);
+					NoteRegistration(Probe::kRegistrationKind, a_name, result == Probe::RegisterResult::kReplaced);
 				return result == Probe::RegisterResult::kAdded;
 			}
 

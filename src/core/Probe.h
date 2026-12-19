@@ -10,6 +10,9 @@ namespace dvb::Probe
 {
 	/// Platform seam. Returns a token that keeps the per-frame tick running while it is
 	/// held; the platform installs it once at load. Without one a recording cannot start.
+	/// The kind a probe registration is reported under in the registration log.
+	inline constexpr const char* kRegistrationKind = "probe";
+
 	using EngageFn = std::shared_ptr<void> (*)();
 	void SetEngage(EngageFn a_engage);
 
