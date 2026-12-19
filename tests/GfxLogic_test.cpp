@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "GfxLogic.h"
+#include "core/GfxLogic.h"
 
 using namespace dvb::GfxLogic;
 
@@ -58,4 +58,14 @@ TEST_CASE("valid UTF-8 menu text passes through and Windows-1252 text is transco
 	CHECK(ToUtf8("\x80") == "\xE2\x82\xAC");
 	CHECK(ToUtf8("\xC3") == "\xC3\x83");
 	CHECK(ToUtf8("\xC0\x80") == "\xC3\x80\xE2\x82\xAC");
+}
+
+TEST_CASE("a dump label cannot leave the captures folder or cut off the extension")
+{
+	CHECK(dvb::GfxLogic::IsDumpLabel(""));
+	CHECK(dvb::GfxLogic::IsDumpLabel("before_fix-2"));
+	CHECK(!dvb::GfxLogic::IsDumpLabel("..\\..\\x"));
+	CHECK(!dvb::GfxLogic::IsDumpLabel("a/b"));
+	CHECK(!dvb::GfxLogic::IsDumpLabel(std::string_view("a\0b", 3)));
+	CHECK(!dvb::GfxLogic::IsDumpLabel(std::string(65, 'a')));
 }

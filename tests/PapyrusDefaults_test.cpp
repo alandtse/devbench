@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "PapyrusDefaults.h"
+#include "core/PapyrusDefaults.h"
 
 using dvb::PapyrusDefaults::Find;
 using Kind = dvb::PapyrusDefaults::Value::Kind;

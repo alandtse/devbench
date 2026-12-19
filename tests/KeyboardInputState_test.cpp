@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "KeyboardInputState.h"
+#include "core/KeyboardInputState.h"
 
 using dvb::KeyboardAcquireStatus;
 using dvb::KeyboardKey;
@@ -149,4 +149,25 @@ TEST_CASE("only a queued press or hold of the same button replaces a held repeat
 	const dvb::EngineButton space{ dvb::EngineDevice::kKeyboard, 0x39 };
 	CHECK(dvb::QueuedPressCovers(space, 1.0F, 0x39));
 	CHECK(!dvb::QueuedPressCovers(space, 0.0F, 0x39));
+}
+
+TEST_CASE("catalog keys map to the US-layout virtual keys Fallout 4's control map uses")
+{
+	// Codes read off Fallout 4 1.11.240's MainGameplay keyboard mappings.
+	CHECK(dvb::VirtualKeyOf(0x0F) == 0x09);  // tab: Pipboy
+	CHECK(dvb::VirtualKeyOf(0x11) == 0x57);  // w: Forward
+	CHECK(dvb::VirtualKeyOf(0x2A) == 0xA0);  // leftShift: Sprint
+	CHECK(dvb::VirtualKeyOf(0x1D) == 0xA2);  // leftControl: Sneak
+	CHECK(dvb::VirtualKeyOf(0x38) == 0xA4);  // leftAlt: Melee
+	CHECK(dvb::VirtualKeyOf(0x29) == 0xC0);  // grave: Console
+	CHECK(dvb::VirtualKeyOf(0x3F) == 0x74);  // f5: Quicksave
+	CHECK(dvb::VirtualKeyOf(0xC8) == 0x26);  // up arrow
+	CHECK(!dvb::VirtualKeyOf(0x54).has_value());
+}
+
+TEST_CASE("every named catalog key has a virtual key")
+{
+	for (const auto& key : dvb::KeyboardKeyCatalog())
+		if (key.scancode < dvb::kMouseCodeBase)
+			CHECK(dvb::VirtualKeyOf(key.scancode).has_value());
 }

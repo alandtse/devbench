@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "ProbeLogic.h"
+#include "core/ProbeLogic.h"
 
 #include <cmath>
 #include <limits>

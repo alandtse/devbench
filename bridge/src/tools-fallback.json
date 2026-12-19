@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "input",
-      "description": "Versioned synthetic input interface. action='capabilities' (default) returns the exact contract/version, readiness, limits, injection path, supported actions, and complete keyboard name→DirectInput-scan-code catalog (plus mouseLeft/mouseRight/mouseMiddle, codes 256-258, injected as mouse button events; each key lists its codeDomain, engineDevice and engineId, and mouseLeft is the left mouse button, which is attack only under the default bindings and outside menus); clients MUST capability-negotiate rather than assuming this tool exists. Contract v1 implements device='keyboard' using Skyrim's own BSInputEventQueue (not Windows SendInput, so window focus is irrelevant). 'status' reports readiness and every synthetic held key with owner/lease timing. 'down' starts a bounded owned hold (default maxHoldMs 5000; automatic up on expiry); repeated down by the same owner is idempotent and another owner gets 409. 'up' releases that owner's key; cross-owner force is reserved for internal cleanup. Releasing an unheld key is an idempotent no-op. 'tap' emits down, waits durationMs (default 50), then up. 'sequence' executes a prevalidated balanced array of tap/down/up/wait events (optional afterMs); it rejects an unbalanced hold before injecting anything and releases keys acquired by the sequence on failure. 'releaseAll' releases this owner only; all-owner cleanup is internal-only. Pending releases retain their leases until completion. 'up' returns pending=true and released=false, and 'releaseAll' lists those keys in pending rather than released. Every lease watchdog retries a failed automatic release until it succeeds or becomes obsolete. owner defaults to the MCP session id or rest:anonymous; automation should supply a stable task owner. DevBench also releases owned keys on load/new-game and emits input.keyboard events for accepted down/up transitions. Contract v2 also implements device='vrTrackedSet': read-only observe returns the current physical OpenVR HMD and both controllers; one prevalidated timestamped sequence whose every frame atomically contains HMD, left-controller, and right-controller pose plus both controllers' complete OpenVR button/touch/axis state. It is applied at the OpenVR compositor/system boundary, is always asynchronous, has one owner, passes the real runtime through when inactive, and returns a controlToken required for external stop. Failed controller-index restoration remains retryable through that token. Ad-hoc sequences stop on lifecycle boundaries; recording replay may explicitly survive the load/new-game events it is reproducing. There are deliberately no per-device or per-button VR mutation actions: submit the coherent tracked set so poses and controls cannot come from different clocks. device='mouse': 'move' (x, y in game-window client pixels) sets the engine's menu cursor and, with focusWindow=true, brings the game window to the foreground and sets the OS cursor so overlays that read it (ImGui) see the pointer; 'down'/'up'/'tap'/'click' (button left|right|middle, default left) press through the same engine input queue as the keyboard; 'status' reports the cursors and window focus. device='vrTrackedSet' action='reach' places one or both hands next to nodes of the player: it calibrates how a tracking-space move shows up in the world, injects the tracked set, re-reads the hand and target nodes after each settle (the body follows the arms, so a node moves when a hand reaches it) and corrects until every hand is within toleranceUnits, then holds holdMs; 'head' optionally aims the HMD at the hands or a node. It returns { queued, runId } at once; action='reachStatus' (runId) reports { phase (queued | calibrating | reaching | holding | done | failed | stopped), iteration, worstErrorDistance, per hand { hand, node, error, errorDistance, handToNode }, error, active, stopping (a stop was requested and the run is still releasing) }, and 'reachStop' ends it. One reach runs at a time (409); while it runs it replaces the HMD and both controllers like a sequence, and it ends at a load. Fingers are not driven.",
+      "description": "Versioned synthetic input interface. action='capabilities' (default) returns the exact contract/version, readiness, limits, injection path, supported actions, and complete keyboard name→DirectInput-scan-code catalog (plus mouseLeft/mouseRight/mouseMiddle, codes 256-258, injected as mouse button events; each key lists its codeDomain, engineDevice and engineId, and mouseLeft is the left mouse button, which is attack only under the default bindings and outside menus); clients MUST capability-negotiate rather than assuming this tool exists. Contract v1 implements device='keyboard' using Skyrim's own BSInputEventQueue (not Windows SendInput, so window focus is irrelevant). 'status' reports readiness and every synthetic held key with owner/lease timing. 'down' starts a bounded owned hold (default maxHoldMs 5000; automatic up on expiry); repeated down by the same owner is idempotent and another owner gets 409. 'up' releases that owner's key; cross-owner force is reserved for internal cleanup. Releasing an unheld key is an idempotent no-op. 'tap' emits down, waits durationMs (default 50), then up. 'sequence' executes a prevalidated balanced array of tap/down/up/wait events (optional afterMs); it rejects an unbalanced hold before injecting anything and releases keys acquired by the sequence on failure. 'releaseAll' releases this owner only; all-owner cleanup is internal-only. Pending releases retain their leases until completion. 'up' returns pending=true and released=false, and 'releaseAll' lists those keys in pending rather than released. Every lease watchdog retries a failed automatic release until it succeeds or becomes obsolete. owner defaults to the MCP session id or rest:anonymous; automation should supply a stable task owner. DevBench also releases owned keys on load/new-game and emits input.keyboard events for accepted down/up transitions. Contract v2 also implements device='vrTrackedSet': read-only observe returns the current physical OpenVR HMD and both controllers; one prevalidated timestamped sequence whose every frame atomically contains HMD, left-controller, and right-controller pose plus both controllers' complete OpenVR button/touch/axis state. It is applied at the OpenVR compositor/system boundary, is always asynchronous, has one owner, passes the real runtime through when inactive, and returns a controlToken required for external stop. A sequence carrying the running sequence's controlToken replaces its frames in place, without handing the devices back to the physical controllers in between (same controller indices required). Failed controller-index restoration remains retryable through that token. Ad-hoc sequences stop on lifecycle boundaries; recording replay may explicitly survive the load/new-game events it is reproducing. Poses only ever come from a whole tracked-set frame, so they cannot come from different clocks; the one per-controller action is press. device='vrTrackedSet' action='press' (hand, buttons and / or stick, durationMs default 100, delayMs) holds named buttons on one controller for durationMs on top of the active sequence or reach hold, as its owner (409 otherwise); trigger and grip also drive their analog axis to 1.0, and the controller packet number moves on at press start and end. stick [x, y] (-1..1, y up) pushes that controller's thumbstick and lets it back to center when the press ends. Each hand has its own press, so presses on both hands overlap; a new press on a hand replaces its last. It ends with the sequence. capabilities.vrTrackedSet.pressButtons lists the names. device='mouse': 'move' (x, y in game-window client pixels) sets the engine's menu cursor and, with focusWindow=true, brings the game window to the foreground and sets the OS cursor so overlays that read it (ImGui) see the pointer; 'down'/'up'/'tap'/'click' (button left|right|middle, default left) press through the same engine input queue as the keyboard; 'status' reports the cursors and window focus. device='vrTrackedSet' action='reach' places one or both hands next to nodes of the player: it calibrates how a tracking-space move shows up in the world, injects the tracked set, re-reads the hand and target nodes after each settle (the body follows the arms, so a node moves when a hand reaches it) and corrects until every hand is within toleranceUnits, then holds holdMs; 'head' optionally aims the HMD at the hands or a node. A hand's calibration from a reach that converged is reused while the player faces the same way (within 0.5 deg), re-anchored by one rest sample; calibrate='always' measures it again, and a load drops it. It returns { queued, runId } at once; action='reachStatus' (runId) reports { phase (queued | calibrating | reaching | holding | done | failed | stopped), iteration, worstErrorDistance, per hand { hand, node, error, errorDistance, handToNode }, calibration { left?, right?: measured | reused }, error, active, stopping (a stop was requested and the run is still releasing) }, and 'reachStop' ends it. One reach runs at a time (409); while it runs it replaces the HMD and both controllers like a sequence, and it ends at a load. Fingers are not driven.",
       "inputSchema": {
         "properties": {
           "action": {
@@ -17,6 +17,7 @@
               "sequence",
               "stop",
               "releaseAll",
+              "press",
               "reach",
               "reachStatus",
               "reachStop"
@@ -38,9 +39,29 @@
             "enum": ["left", "right", "middle"],
             "type": "string"
           },
-          "controlToken": {
-            "description": "vrTrackedSet stop/releaseAll: opaque token returned by sequence start",
+          "buttons": {
+            "description": "press: buttons held together (trigger, grip, a = A/X, b = B/Y, thumbstick = click); optional with stick",
+            "items": {
+              "enum": ["trigger", "grip", "a", "b", "thumbstick"],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "calibrate": {
+            "description": "reach: 'auto' (default) reuses a hand's calibration while the player's yaw is unchanged; 'always' measures it again",
+            "enum": ["auto", "always"],
             "type": "string"
+          },
+          "controlToken": {
+            "description": "vrTrackedSet stop/releaseAll: opaque token returned by sequence start. sequence: the running sequence's token replaces its frames in place",
+            "type": "string"
+          },
+          "delayMs": {
+            "description": "press: wait this long before pressing (default 0)",
+            "maximum": 30000,
+            "minimum": 0,
+            "type": "integer"
           },
           "device": {
             "description": "mutation/status device; omit for capabilities",
@@ -48,8 +69,8 @@
             "type": "string"
           },
           "durationMs": {
-            "description": "tap duration (default 50); sequence tap/wait event duration",
-            "maximum": 5000,
+            "description": "keyboard: tap duration (default 50, max 5000); sequence tap/wait event duration. vrTrackedSet press: how long the buttons / stick stay held (default 100)",
+            "maximum": 10000,
             "minimum": 10,
             "type": "integer"
           },
@@ -79,8 +100,13 @@
             "minItems": 1,
             "type": "array"
           },
+          "hand": {
+            "description": "press: the physical controller",
+            "enum": ["left", "right"],
+            "type": "string"
+          },
           "hands": {
-            "description": "reach: {left?:{node,front?,offset?:[x,y,z]}, right?:{...}} - put that hand node-relative: next to a node of the player, front world units in front of it along the facing, plus a world offset; at least one hand",
+            "description": "reach: {left?:{node,root?,front?,offset?:[x,y,z]}, right?:{...}} - put that hand node-relative: next to a node of the player, front world units in front of it along the facing, plus a world offset; root 'firstPerson' searches the first-person 3D instead of the body ('player', default); at least one hand",
             "type": "object"
           },
           "head": {
@@ -128,6 +154,17 @@
             "description": "reachStatus: the run (default the latest)",
             "minimum": 1,
             "type": "integer"
+          },
+          "stick": {
+            "description": "press: thumbstick deflection [x, y] held for durationMs (x right, y up), then back to center; touches the stick, does not click it",
+            "items": {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
           },
           "surviveLifecycle": {
             "description": "internal recording replay only; external true is rejected",
@@ -772,7 +809,7 @@
     },
     {
       "name": "capture",
-      "description": "Capture a frame (screenshot) and return its file path plus correlation metadata. kind='auto' (default) picks the sole registered capture provider (a mod that registered under the C-ABI RegisterToolExtension(\"capture\", <key>, …) — see inspect kind=registrants) or, among several, the only one not keyed '<name>.native'; zero registered providers is a 404 UNLESS allowNative=true, and an ambiguous set is a 400 naming them (never silently guessed). kind='native' forces the low-fidelity vanilla fallback (main-thread MenuControls::QueueScreenshot() + a directory poll — no path control, no completion signal beyond polling, format fixed by the user's .ini, may include open UI) — NOT comparable against a provider-authored golden image. kind='providers' lists registered provider keys; kind='extensions' lists them with descriptors. The request names the file with 'checkpointId' (not 'id'); 'cleanup':true (native only; not 'deleteSource') deletes the game's own screenshot after the copy. The result's 'path' is where the GAME sees the file. 'usvfsLoaded' says a usvfs module (Mod Organizer 2's virtual file system) is loaded, so that path may land elsewhere on disk; 'resolveRealPath':true adds 'realPath', the file handle's final path (advisory: a failed lookup never fails the capture), and 'pathNote' explains when neither settles it (set captureDir or outDir outside the game folder). Optional 'golden' compares the capture against a reference image via SSIM and adds {ssim, threshold, passed} to the result (or 'regions' for independent per-region scores, {name,ssim,threshold,passed} each, overall 'passed' is AND across all — see record{action:'replay'}'s 'goldens' arg, the normal way this gets set for a checkpoint). Every result also carries {inconclusive, inconclusiveReason?} — true when sceneMismatch, any 'degraded' entry, or a native-fallback capture means 'passed' (if present) should NOT be trusted as a real verdict; always check this before acting on 'passed'. This is devbench's fast single-checkpoint verdict; batch/corpus regression across many recordings stays in tests/http/visual.py. action='burst' takes a frame-locked sequence of PNGs through the registered provider (never the native fallback): 'count' (1..240) frames, one every 'everyNFrames' presented engine frames (default 1), named <checkpointId>_0000.png and so on under the capture directory (recording/variant, or 'outDir'), optional 'subrect' {x,y,w,h} in 0..1 UV and 'excludeUi' (default true); 'scale' is refused. It returns at once with { queued, runId, requestId, outputDir, prefix, manifestPath, timeoutMs, timeScale } and is not refused at a non-1 time scale, which is how hair and cloth motion is slowed for it; only one burst runs at a time (409), and game setTimeScale is refused while it does. action='status' with 'runId' reports { state (running | done | failed | timeout), captured, written, dropped, width, height, uiExcluded, elapsedMs }; while running 'written' counts the files so far, and when done the provider's manifest is inlined under 'manifest' with the burst's 'timeScale' added: { frames:[{index, file, gameFrame, gameTimeMs, wallMs}], dropped:[…], … }. Frames the provider could not keep up with are dropped and counted, never waited for. gameTimeMs is the provider's accumulated engine frame delta, which may not follow the time scale; check it before using it for playback speed. A burst that has not finished within timeoutMs (default 5 s plus 500 ms per presented frame) reports timeout, and a ready event that arrives later still turns it to done. 'fixedFps' (20..240) advances game time by exactly 1/fixedFps per frame for the burst, whatever the frame takes to render (the engine's own fixed-timestep clamp, as iFPSClamp sets it), so two runs land on the same game moments; the clamp it replaced is put back when the burst ends, unless something else rewrote it first. A burst that times out keeps the step for as long again in case the provider is still capturing. status reports 'fixedStep' (holding | restoring | restored | abandoned: the provider had still not finished, so the step was put back and any later frames are not fixed | lost: a load or another mod changed the clamp mid-burst, so later frames are not fixed).",
+      "description": "Capture a frame (screenshot) and return its file path plus correlation metadata. kind='auto' (default) picks the sole registered capture provider (a mod that registered under the C-ABI RegisterToolExtension(\"capture\", <key>, …) — see inspect kind=registrants) or, among several, the only one not keyed '<name>.native'; zero registered providers is a 404 UNLESS allowNative=true, and an ambiguous set is a 400 naming them (never silently guessed). kind='native' forces the low-fidelity vanilla fallback (main-thread MenuControls::QueueScreenshot() + a directory poll — no path control, no completion signal beyond polling, format fixed by the user's .ini, may include open UI) — NOT comparable against a provider-authored golden image. kind='providers' lists registered provider keys; kind='extensions' lists them with descriptors. The request names the file with 'checkpointId' (not 'id'); 'cleanup':true (native only; not 'deleteSource') deletes the game's own screenshot after the copy. The result's 'path' is where the GAME sees the file. 'usvfsLoaded' says a usvfs module (Mod Organizer 2's virtual file system) is loaded, so that path may land elsewhere on disk; 'resolveRealPath':true adds 'realPath', the file handle's final path (advisory: a failed lookup never fails the capture), and 'pathNote' explains when neither settles it (set captureDir or outDir outside the game folder). Optional 'golden' compares the capture against a reference image via SSIM and adds {ssim, threshold, passed} to the result (or 'regions' for independent per-region scores, {name,ssim,threshold,passed} each, overall 'passed' is AND across all — see record{action:'replay'}'s 'goldens' arg, the normal way this gets set for a checkpoint). Every result also carries {inconclusive, inconclusiveReason?} — true when sceneMismatch, any 'degraded' entry, or a native-fallback capture means 'passed' (if present) should NOT be trusted as a real verdict; always check this before acting on 'passed'. This is devbench's fast single-checkpoint verdict; batch/corpus regression across many recordings stays in tests/http/visual.py. action='burst' takes a frame-locked sequence of PNGs through the registered provider (never the native fallback): 'count' (1..240) frames, one every 'everyNFrames' presented engine frames (default 1), named <checkpointId>_0000.png and so on under the capture directory (recording/variant, or 'outDir'), optional 'subrect' {x,y,w,h} in 0..1 UV and 'excludeUi' (default true); 'scale' is refused. It returns at once with { queued, runId, requestId, outputDir, prefix, manifestPath, timeoutMs, timeScale } and is not refused at a non-1 time scale, which is how hair and cloth motion is slowed for it; only one burst runs at a time (409), and game setTimeScale is refused while it does. action='status' with 'runId' reports { state (running | done | failed | timeout), captured, written, dropped, width, height, uiExcluded, elapsedMs }; while running 'written' counts the files so far, and when done the provider's manifest is inlined under 'manifest' with the burst's 'timeScale' added: { frames:[{index, file, gameFrame, gameTimeMs, wallMs}], dropped:[…], … }. Frames the provider could not keep up with are dropped and counted, never waited for. gameTimeMs is whatever the provider records, and may only repeat wallMs, so check it before using it for playback speed or to judge fixedFps. A burst that has not finished within timeoutMs (default 5 s plus 500 ms per presented frame) reports timeout, and a ready event that arrives later still turns it to done. 'fixedFps' (20..240) advances game time by exactly 1/fixedFps per frame for the burst, whatever the frame takes to render (the engine's own fixed-timestep clamp, as iFPSClamp sets it), so two runs land on the same game moments; the clamp it replaced is put back when the burst ends, unless something else rewrote it first. A burst that times out keeps the step for as long again in case the provider is still capturing. status reports 'fixedStep' (holding | restoring | restored | abandoned: the provider had still not finished, so the step was put back and any later frames are not fixed | lost: a load or another mod changed the clamp mid-burst, so later frames are not fixed).",
       "inputSchema": {
         "properties": {
           "action": {
@@ -1174,11 +1211,66 @@
     },
     {
       "name": "ping",
-      "description": "devbench C-ABI self-test; echoes its args.",
+      "description": "Self-test. Returns { ok: true } plus which game answered.",
       "inputSchema": {
-        "type": "object"
+        "type": "object",
+        "properties": {}
       },
       "readOnly": true
+    },
+    {
+      "name": "files",
+      "description": "List, read, write and delete files under two roots: 'data', the game's Data folder as the game sees it, so a mod manager's virtual files (MO2's mods and overwrite) are in it and a write lands where the game's own write would; and 'mygames', Documents/My Games/<game>. 'path' is relative to the root, '/' or '\\' separated; one that leaves it (absolute, a drive, '..') is refused. action='list' takes a glob ('*' and '?' in a name, '**' for any folders, case ignored) and returns { count, files: [{ path, bytes, modifiedMs }], capped } sorted by path, at most 10000; a walk that fails partway adds 'incomplete' and 'reason'. 'read' returns { path, bytes, modifiedMs, encoding, content }: 'text' (default) for UTF-8, 'base64' for any bytes, so a backup round-trips exactly. 'write' creates or replaces the file and its folders from 'content' in 'encoding', and says whether it 'created' it (replacing one that exists needs overwrite=true); it never writes executable code (.dll, .exe, .asi, .pex, scripts, installers and the like, or bytes starting 'MZ'). 'delete' removes one file and needs confirm=true; 'deleted' is false when there was none. Neither changes devbench's own config.json, runtime.json or mcp-bridge.json. Files up to 16 MB. Runs on the listener thread, so it answers at the main menu and while the game is stalled.",
+      "inputSchema": {
+        "properties": {
+          "overwrite": {
+            "type": "boolean",
+            "description": "write: replace a file that exists"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "delete: must be true"
+          },
+          "action": {
+            "enum": ["list", "read", "write", "delete"],
+            "type": "string"
+          },
+          "content": {
+            "description": "write: the file's content, in 'encoding'",
+            "type": "string"
+          },
+          "encoding": {
+            "description": "read, write: default 'text' (UTF-8)",
+            "enum": ["text", "base64"],
+            "type": "string"
+          },
+          "path": {
+            "description": "relative to the root; list: a glob, e.g. 'MCM/Settings/*.ini' or 'Mods_Config/**'",
+            "type": "string"
+          },
+          "root": {
+            "enum": ["data", "mygames"],
+            "type": "string"
+          }
+        },
+        "required": ["action", "root", "path"],
+        "type": "object"
+      }
+    },
+    {
+      "name": "quit",
+      "description": "Quit the game to the desktop through the engine's own shutdown, the path the console's qqq takes: no save, no prompt. Answers { pid, quitting: true, killAfterMs } at once; the game goes down on a later frame, so this port stops answering soon after. To know it is gone, wait for process 'pid' to exit, not for the port: shutdown takes seconds and can hang. killAfterMs > 0 arms a watchdog that terminates the process if it still runs that many ms after the call, for a shutdown that hangs (it skips whatever cleanup was left); 0 (default) never kills.",
+      "inputSchema": {
+        "properties": {
+          "killAfterMs": {
+            "description": "terminate the process if it still runs this long after the call; default 0, never",
+            "maximum": 600000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
     },
     {
       "name": "notice",
@@ -1210,6 +1302,79 @@
           }
         }
       }
+    },
+    {
+      "name": "memory",
+      "description": "Read (and, when enabled, write) the game process's memory by ADDRESS EXPRESSION — the reverse-engineering half of the bench, available on every game. Grammar: expr := term (('+'|'-') term)* ; term := '[' expr ']' | 'base' | 0xHEX | DEC. 'base' is the executable's load base and '[x]' dereferences a qword, so an RVA from a Ghidra session pastes in verbatim: addr='base+0x1d98ff0', or addr='[base+0x6239340]+4' to reach a field through a singleton pointer. action='resolve' returns { addr, rva|heap, base } without touching the target — an RVA is reported ONLY for addresses inside the image, so a heap pointer cannot be mistaken for one. action='read' (default) returns 'count' values of 'type' (u8|u16|u32|u64|i32|i64|f32|f64|ptr|bytes|cstr; count capped at 4096, and 'capped' says so). NaN/Inf come back as the strings \"NaN\"/\"Inf\", never as null. 'cstr' returns { value, length, printable } with non-printable bytes escaped as \\xNN, so probing an address that turns out NOT to hold text answers 'printable: false' rather than failing — a scan over unknown memory needs that to be a readable answer. action='write' needs confirm=true AND allowMemoryWrites=true in config.json, and echoes { before, after, held } so you have an undo and can tell a write that stuck from one the engine overwrote. Every access is SEH-guarded: a bad address is a 400 naming the faulting address, never a crash.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "description": "default 'read'",
+            "enum": ["resolve", "read", "write"],
+            "type": "string"
+          },
+          "addr": {
+            "description": "address expression, e.g. 'base+0x1d98ff0' or '[base+0x6239340]+4'",
+            "type": "string"
+          },
+          "confirm": {
+            "description": "write: must be true",
+            "type": "boolean"
+          },
+          "count": {
+            "description": "read: element count (cstr: byte length). Capped at 4096.",
+            "type": "integer"
+          },
+          "type": {
+            "description": "default 'u32'",
+            "enum": [
+              "u8",
+              "u16",
+              "u32",
+              "u64",
+              "i32",
+              "i64",
+              "f32",
+              "f64",
+              "ptr",
+              "bytes",
+              "cstr"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "write: the value, a number in the type's range or a decimal or 0x hex string."
+          }
+        },
+        "required": ["addr"],
+        "type": "object"
+      }
+    },
+    {
+      "name": "log",
+      "description": "Read a script-extender plugin log from Documents/My Games/<game>/<extender>/. action='tail' (default) returns the last 'tail' lines of 'file' (default devbench.log), optionally filtered by 'grep' (a plain substring, applied BEFORE the tail — so grep+tail gives the last N matching lines, not the matches within the last N lines). action='list' enumerates the .log files present. Any plugin's log is readable, which is the point: the mod being debugged is usually not devbench.",
+      "inputSchema": {
+        "properties": {
+          "action": {
+            "enum": ["tail", "list"],
+            "type": "string"
+          },
+          "file": {
+            "description": "bare filename, default 'devbench.log'",
+            "type": "string"
+          },
+          "grep": {
+            "description": "substring filter applied before the tail",
+            "type": "string"
+          },
+          "tail": {
+            "description": "line count, 1..5000, default 80",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "readOnly": true
     }
   ]
 }

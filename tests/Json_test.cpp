@@ -3,9 +3,9 @@
 
 #include "test_framework.h"
 
-#include "GameText.h"
-#include "Json.h"
-#include "McpContent.h"
+#include "core/GameText.h"
+#include "core/Json.h"
+#include "core/McpContent.h"
 
 using dvb::json;
 
