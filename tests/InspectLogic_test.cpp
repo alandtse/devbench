@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "InspectLogic.h"
+#include "core/InspectLogic.h"
 
 using namespace dvb::InspectLogic;
 

@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "HavokAnimationLogic.h"
+#include "core/HavokAnimationLogic.h"
 
 #include <cstring>
 #include <string>

@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "RayCastLogic.h"
+#include "core/RayCastLogic.h"
 
 #include <cmath>
 

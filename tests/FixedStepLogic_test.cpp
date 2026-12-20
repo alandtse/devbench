@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "FixedStepLogic.h"
+#include "core/FixedStepLogic.h"
 
 using namespace dvb::FixedStepLogic;
 
@@ -9,6 +9,11 @@ TEST_CASE("a fixed frame rate becomes the engine's per-frame step")
 	CHECK(ClampFor(60) == 1000.0f / 60.0f);
 	CHECK(ClampFor(20) == 50.0f);
 	CHECK(ClampFor(0) == 0.0f);
+}
+
+TEST_CASE("a step goes into the engine's delta history in seconds")
+{
+	CHECK(DeltaSecondsFor(ClampFor(20)) == 0.05f);
 }
 
 TEST_CASE("a fixed step holds while its owner runs and is restored after")

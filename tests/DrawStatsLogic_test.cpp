@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "DrawStatsLogic.h"
+#include "core/DrawStatsLogic.h"
 
 using namespace dvb::DrawStatsLogic;
 using dvb::json;
