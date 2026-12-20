@@ -62,8 +62,8 @@ add_defines("UNICODE", "_UNICODE", "_WINSOCKAPI_")
 -- MSVC's default execution charset is the system codepage, not UTF-8; without this,
 -- non-ASCII bytes in string literals (e.g. em dashes in UI tooltip text) get mangled.
 add_cxflags("/utf-8", { force = true })
-add_files("src/RecordingsMenu.cpp")
-add_includedirs("src")
+add_files("src/platform/skyrim/RecordingsMenu.cpp")
+add_includedirs("src", "src/platform/skyrim")
 target_end()
 
 -- The FUCK-hosted in-game menu also lives in its own PCH-free static lib: FUCK_API.h pulls in the
@@ -75,8 +75,8 @@ add_deps("commonlibsse-ng")
 add_packages("fuck-api", "imgui", "simpleini", "nlohmann_json")
 add_defines("UNICODE", "_UNICODE", "_WINSOCKAPI_")
 add_cxflags("/utf-8", { force = true }) -- see devbench-UI's identical flag for why
-add_files("src/RecordingsMenuFuck.cpp")
-add_includedirs("src")
+add_files("src/platform/skyrim/RecordingsMenuFuck.cpp")
+add_includedirs("src", "src/platform/skyrim")
 target_end()
 
 -- target
@@ -111,20 +111,25 @@ add_rules("commonlibsse-ng.plugin", {
     description = "MCP + REST test bench host for Skyrim mod development",
 })
 
--- sources
+-- sources. The layout is src/core (game-agnostic) + src/platform/<game>; the
+-- recursive glob picks both up, and the Fallout platform is excluded because it
+-- includes F4SE headers this target does not have.
 add_files("src/**.cpp")
+remove_files("src/platform/fallout4/**.cpp")
 -- RecordingsMenu.cpp is SMF/cimgui and PCH-free — it belongs only to devbench-UI. The glob above
 -- would otherwise also compile it here with the real-imgui PCH, which conflicts.
-remove_files("src/RecordingsMenu.cpp")
+remove_files("src/platform/skyrim/RecordingsMenu.cpp")
 -- RecordingsMenuFuck.cpp is FUCK/real-imgui and PCH-free — it belongs only to devbench-UI-fuck.
-remove_files("src/RecordingsMenuFuck.cpp")
+remove_files("src/platform/skyrim/RecordingsMenuFuck.cpp")
 add_headerfiles("src/**.h")
-add_includedirs("src")
+-- "src" resolves core/... includes; "src/platform/skyrim" lets the Skyrim sources
+-- keep including their siblings unqualified.
+add_includedirs("src", "src/platform/skyrim")
 -- Public C-ABI consumer header (DevBenchAPI.h). The companion DevBenchAPI.cpp is
 -- consumer-only and intentionally NOT globbed into this target.
 add_includedirs("include")
 add_headerfiles("include/*.h")
-set_pcxxheader("src/pch.h")
+set_pcxxheader("src/platform/skyrim/pch.h")
 add_configfiles("src/Version.h.in")
 -- Version.h is generated into the build config-files dir; put it on the include
 -- path so sources (main.cpp, Server.cpp) can #include "Version.h".
@@ -162,36 +167,63 @@ set_kind("binary")
 set_default(false)
 set_languages("c++23")
 add_packages("nlohmann_json", "stb")
-add_includedirs("src")
+-- "include" is on the path for src/core/HostApi.cpp's DevBenchAPI.h, added below.
+-- "src/platform/skyrim" is for GameClock_test's header-only GameClock/TimeScaleControl logic.
+add_includedirs("src", "src/platform/skyrim", "include")
+-- header-only httplib, for HttpPolicy_test
+add_includedirs("lib/cpp-mcp/common")
+add_syslinks("ws2_32")
 add_files("tests/*.cpp")
-add_files("src/ToolRegistry.cpp") -- exercised directly; pure logic, no game deps
-add_files("src/Notices.cpp") -- notice board; pure logic
-add_files("src/Ssim.cpp") -- exercised directly; pure logic, no game deps
-add_files("src/KeyboardInputState.cpp") -- key resolution + lease ownership; pure logic
-add_files("src/VRInputState.cpp") -- atomic tracked-set validation/encoding; pure logic
-add_files("src/ConsoleCaptureLogic.cpp") -- console capture slicing + line sampler; pure logic
-add_files("src/HeldLightsLogic.cpp") -- held-light search coverage and counts; pure logic
-add_files("src/PapyrusDefaults.cpp") -- declared optional-parameter defaults for papyrus call; pure logic
-add_files("src/CameraOrbitLogic.cpp") -- camera orbit admission, baseline and restoration; pure logic
-add_files("src/CameraFrameLogic.cpp") -- camera frame pose math; pure logic
-add_files("src/PrologueScan.cpp") -- relocatable-prologue check for the console print hook; pure logic
-add_files("src/DifficultyLogic.cpp") -- difficulty level names and parsing; pure logic
-add_files("src/ActorIdleLogic.cpp") -- looping-idle replay gap and due check; pure logic
-add_files("src/CaptureBurstLogic.cpp") -- burst capture request validation and provider event folding; pure logic
-add_files("src/FixedStepLogic.cpp") -- fixed-step clamp value and hold/restore decision; pure logic
-add_files("src/ReachLogic.cpp") -- reach solver, request parsing and frame building; pure logic
-add_files("src/GfxLogic.cpp") -- gfx path splitting and array index check; pure logic
-add_files("src/MapLogic.cpp") -- map tool argument validation; pure logic
-add_files("src/FormSearchLogic.cpp") -- form search matching, head part types and armor slot masks; pure logic
-add_files("src/HavokAnimationLogic.cpp") -- animation duration and track counts from a Havok packfile; pure logic
-add_files("src/PluginHeaderLogic.cpp") -- author, description and masters from a plugin's TES4 record; pure logic
-add_files("src/InspectLogic.cpp") -- lights scope/budget/ordering and the handsReady predicate; pure logic
-add_files("src/ReplayTrajectory.cpp") -- pose keyframe sampling/interpolation; pure logic
-add_files("src/RecordingActivity.cpp") -- activity contract + input/trajectory interleave; pure logic
-add_files("src/DrawStatsLogic.cpp")
-add_files("src/RunStatusLogic.cpp") -- run-status transcript compaction; pure logic
-add_files("src/NodeRecordingLogic.cpp") -- node-name list validation for record nodes; pure logic
-add_files("src/SceneBudgetLogic.cpp") -- scene budget slots, scope/sort parsing and cross-check compare; pure logic
+add_files("src/core/ToolRegistry.cpp") -- exercised directly; pure logic, no game deps
+add_files("src/core/Ssim.cpp") -- exercised directly; pure logic, no game deps
+add_files("src/core/gfx/Format.cpp") -- the DXGI decoder + the NaN blind-spot regression
+-- The render-target readback, run against a WARP (software) D3D11 device that every Windows
+-- install has: no GPU, no game. Readback_test.cpp supplies the gfx::Device()/Context() seam.
+add_files("src/core/gfx/Capture.cpp")
+add_syslinks("d3d11")
+add_files("src/core/tools/Memory.cpp") -- SEH-guarded reads + the RTTI identity check nodes relies on
+add_files("src/core/Host.cpp", "src/core/Log.cpp") -- the platform seam, stubbed by tests/pch.h
+-- Also compiled here as an INVARIANT CHECK (beyond what HostApi_test exercises):
+-- this target links neither SKSE nor F4SE, so if HostApi.cpp (the cross-plugin C-ABI
+-- provider) or the DevBenchAPI.h it includes ever regains a script-extender
+-- dependency, this build breaks instead of quietly re-coupling the core to Skyrim.
+-- That coupling is what the multigame split removed, and its return would otherwise
+-- be invisible: both real plugin targets have an extender on the include path via
+-- their PCH, so both would keep compiling.
+add_files("src/core/HostApi.cpp", "src/core/ToolExtensions.cpp")
+add_files("src/core/KeyboardInputState.cpp") -- key resolution + lease ownership; pure logic
+add_files("src/core/KeyboardInput.cpp") -- the keyboard device; KeyboardInput_test.cpp supplies the kbhost seam
+add_files("src/core/VRInputState.cpp") -- atomic tracked-set validation/encoding; pure logic
+add_files("src/core/ConsoleCaptureLogic.cpp") -- console capture slicing + line sampler; pure logic
+add_files("src/core/HeldLightsLogic.cpp") -- held-light search coverage and counts; pure logic
+add_files("src/core/PapyrusDefaults.cpp") -- declared optional-parameter defaults for papyrus call; pure logic
+add_files("src/core/CameraOrbitLogic.cpp") -- camera orbit admission, baseline and restoration; pure logic
+add_files("src/core/CameraFrameLogic.cpp") -- camera frame pose math; pure logic
+add_files("src/core/PrologueScan.cpp") -- relocatable-prologue check for the console print hook; pure logic
+add_files("src/core/DifficultyLogic.cpp") -- difficulty level names and parsing; pure logic
+add_files("src/core/ActorIdleLogic.cpp") -- looping-idle replay gap and due check; pure logic
+add_files("src/core/CaptureBurstLogic.cpp") -- burst capture request validation and provider event folding; pure logic
+add_files("src/core/ReachLogic.cpp") -- reach solver, request parsing and frame building; pure logic
+add_files("src/core/PoseLogic.cpp") -- pose request parsing, ready pose, tracking-to-world map and move frames; pure logic
+add_files("src/core/HandednessLogic.cpp") -- logical hand names and the wand-swap check; pure logic
+add_files("src/core/FormSearchLogic.cpp") -- form search matching, head part types and armor slot masks; pure logic
+add_files("src/core/HavokAnimationLogic.cpp") -- animation duration and track counts from a Havok packfile; pure logic
+add_files("src/core/PluginHeaderLogic.cpp") -- author, description and masters from a plugin's TES4 record; pure logic
+add_files("src/core/FilesLogic.cpp") -- the files tool's relative paths, globs and base64; pure logic
+add_files("src/core/RequestGuardLogic.cpp") -- which Origin and Host headers the server answers; pure logic
+add_files("src/core/InspectLogic.cpp") -- lights scope/budget/ordering and the handsReady predicate; pure logic
+add_files("src/core/ReplayTrajectory.cpp") -- pose keyframe sampling/interpolation; pure logic
+add_files("src/core/RecordingActivity.cpp") -- activity contract + input/trajectory interleave; pure logic
+add_files("src/core/DrawStatsLogic.cpp")
+add_files("src/core/Notices.cpp") -- notice board; pure logic
+add_files("src/core/GfxLogic.cpp") -- gfx path splitting and array index check; pure logic
+add_files("src/core/MapLogic.cpp") -- map tool argument validation; pure logic
+add_files("src/core/RunStatusLogic.cpp") -- run-status transcript compaction; pure logic
+add_files("src/core/NodeRecordingLogic.cpp") -- node-name list validation for record nodes; pure logic
+add_files("src/core/FixedStepLogic.cpp") -- fixed-step clamp value and hold/restore decision; pure logic
+add_files("src/core/ProbeLogic.cpp") -- frame probe ring, csv/json export and argument checks; pure logic
+add_files("src/core/Probe.cpp") -- probe registry and recorder; its platform tick is stubbed by the null engage seam
+add_files("src/core/SceneBudgetLogic.cpp") -- scene budget slots, scope/sort parsing and cross-check compare; pure logic
 add_headerfiles("tests/*.h")
 set_pcxxheader("tests/pch.h")
 add_defines("_WINSOCKAPI_")

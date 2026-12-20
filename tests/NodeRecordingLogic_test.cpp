@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "NodeRecordingLogic.h"
+#include "core/NodeRecordingLogic.h"
 
 using namespace dvb;
 using namespace dvb::NodeRecordingLogic;

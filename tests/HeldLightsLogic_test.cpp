@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "HeldLightsLogic.h"
+#include "core/HeldLightsLogic.h"
 
 using namespace dvb::HeldLights;
 

@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "DifficultyLogic.h"
+#include "core/DifficultyLogic.h"
 
 using namespace dvb;
 using namespace dvb::DifficultyLogic;

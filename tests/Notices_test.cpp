@@ -1,8 +1,8 @@
 #include "test_framework.h"
 
-#include "ModalLogic.h"
-#include "Notices.h"
-#include "ToolRegistry.h"
+#include "core/ModalLogic.h"
+#include "core/Notices.h"
+#include "core/ToolRegistry.h"
 
 using dvb::json;
 using dvb::Notices::Severity;

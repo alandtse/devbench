@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "RunStatusLogic.h"
+#include "core/RunStatusLogic.h"
 
 using namespace dvb;
 using namespace dvb::RunStatusLogic;

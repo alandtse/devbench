@@ -19,6 +19,34 @@
               }
             ],
             "countMatches": true
+          },
+          {
+            "files": ["CMakeLists.txt"],
+            "from": "set\\(VERSION [0-9.]+\\)",
+            "to": "set(VERSION ${nextRelease.version})",
+            "results": [
+              {
+                "file": "CMakeLists.txt",
+                "hasChanged": true,
+                "numMatches": 1,
+                "numReplacements": 1
+              }
+            ],
+            "countMatches": true
+          },
+          {
+            "files": ["vcpkg.json"],
+            "from": "\"version-string\": \".*\"",
+            "to": "\"version-string\": \"${nextRelease.version}\"",
+            "results": [
+              {
+                "file": "vcpkg.json",
+                "hasChanged": true,
+                "numMatches": 1,
+                "numReplacements": 1
+              }
+            ],
+            "countMatches": true
           }
         ]
       }
@@ -33,7 +61,7 @@
     [
       "@semantic-release/git",
       {
-        "assets": ["xmake.lua"],
+        "assets": ["xmake.lua", "CMakeLists.txt", "vcpkg.json"],
         "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
       }
     ]

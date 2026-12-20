@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "PluginHeaderLogic.h"
+#include "core/PluginHeaderLogic.h"
 
 #include <cstring>
 #include <string>

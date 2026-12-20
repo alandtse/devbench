@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "ScenarioPolicy.h"
+#include "core/ScenarioPolicy.h"
 
 using dvb::json;
 
