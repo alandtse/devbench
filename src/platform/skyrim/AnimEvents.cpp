@@ -1,7 +1,7 @@
 #include "AnimEvents.h"
 
-#include "core/EventBus.h"
 #include "FormLookup.h"
+#include "core/EventBus.h"
 #include "core/Json.h"
 #include "core/MainThread.h"
 #include "core/ToolRegistry.h"
