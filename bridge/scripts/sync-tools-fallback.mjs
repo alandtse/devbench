@@ -29,6 +29,7 @@ const FAMILIES = {
       "inspect",
       "game",
       "actor",
+      "anim",
       "forms",
       "gfx",
       "probe",

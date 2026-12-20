@@ -1,5 +1,6 @@
 #include "Tools.h"
 #include "ActorIdle.h"
+#include "AnimEvents.h"
 #include "BackgroundRun.h"
 #include "CameraOrbit.h"
 #include <RE/T/ThirdPersonState.h>
@@ -3954,6 +3955,7 @@ namespace dvb
 		a_registry.Register(Gfx::BuildDescriptor(), &Gfx::Handle);
 		a_registry.Register(Probe::BuildDescriptor(), &Probe::Handle);
 		a_registry.Register(Map::BuildDescriptor(), &Map::Handle);
+		AnimEvents::Register(a_registry, a_events);
 
 		// When a mod registers a kind/menu/provider, rebuild that base tool's descriptor so the new
 		// key is discoverable on the first call (the registry's registration path re-registers it

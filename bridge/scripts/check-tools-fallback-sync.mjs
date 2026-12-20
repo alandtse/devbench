@@ -29,6 +29,7 @@ const FALLBACKS = {
     "src/platform/skyrim/Tools.cpp",
     "src/platform/skyrim/Capture.cpp",
     "src/platform/skyrim/Map.cpp",
+    "src/platform/skyrim/AnimEvents.cpp",
     "src/platform/skyrim/Gfx.cpp",
     "src/platform/skyrim/ModalWatch.cpp",
     "src/platform/skyrim/KeyboardInput.cpp",
