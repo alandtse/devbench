@@ -483,7 +483,9 @@ namespace dvb
 		json CheckBeforeLoad(const json& a_args, const fs::path& a_dir, const std::string& a_name)
 		{
 			const bool require = BooleanArgument(a_args, "requirePlugins", false);
-			json       check = CheckSavePlugins(a_dir, a_name, ReadLoadedPlugins());
+			if (require && a_args.contains("dir"))
+				throw ToolError(400, "game: 'requirePlugins' does not take 'dir'; the game loads from its own save folder, so the file checked could be another one");
+			json check = CheckSavePlugins(a_dir, a_name, ReadLoadedPlugins());
 			if (!require || check["status"] == "clean")
 				return check;
 			if (check["status"] == "unknown")
@@ -3677,7 +3679,7 @@ namespace dvb
 								{ "limit", json{ { "type", "integer" }, { "description", "list only: cap the number of saves returned (newest-first); must be > 0 if given" } } },
 								{ "detail", json{ { "type", "boolean" }, { "description", "list only: add per-save character/location/level metadata (default false)" } } },
 								{ "checkPlugins", json{ { "type", "boolean" }, { "description", "list only: add a 'pluginCheck' to each returned save (reads the start of every one; default false)" } } },
-								{ "requirePlugins", json{ { "type", "boolean" }, { "description", "load/loadLast: answer 409 and load nothing unless pluginCheck is clean (default false: load and report it)" } } },
+								{ "requirePlugins", json{ { "type", "boolean" }, { "description", "load/loadLast: answer 409 and load nothing unless pluginCheck is clean (default false: load and report it); not with 'dir'" } } },
 								{ "hours", json{ { "type", "number" }, { "description", "advanceTime: hours to add to the calendar (non-zero; negative rewinds within the current session)" } } },
 								{ "scale", json{ { "type", "number" }, { "description", "setTimeScale: game speed multiplier, 0.1..3.0 (0 freezes, and needs freeze:true)" } } },
 								{ "holdMs", json{ { "type", "integer" }, { "description", "setTimeScale: how long the scale stays in effect before the previous scale is restored (default 60000, max 3600000)" } } },

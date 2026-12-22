@@ -557,7 +557,7 @@
             "type": "string"
           },
           "requirePlugins": {
-            "description": "load/loadLast: answer 409 and load nothing unless pluginCheck is clean (default false: load and report it)",
+            "description": "load/loadLast: answer 409 and load nothing unless pluginCheck is clean (default false: load and report it); not with 'dir'",
             "type": "boolean"
           },
           "requireReached": {

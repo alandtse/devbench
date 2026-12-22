@@ -22,6 +22,9 @@ namespace dvb::SavePluginsLogic
 		constexpr std::uint32_t    kScreenshotBytesPerPixel = 4;
 		constexpr std::size_t      kHeaderTailSize = 10;       // u32 width, u32 height, u16 compression
 		constexpr std::size_t      kPluginInfoPrefixSize = 5;  // u8 form version, u32 plugin info size
+		constexpr std::uint8_t     kFirstLightListForm = 78;   // form version from which the light plugin list is stored
+		constexpr std::size_t      kLastTableOffsetAt = 4;     // in the file location table after the plugin list
+		constexpr std::size_t      kLastTableMinSize = 8;
 		constexpr std::uint32_t    kMaxPluginInfoSize = 2 * 1024 * 1024;
 		constexpr std::size_t      kLz4MinMatch = 4;
 		constexpr std::size_t      kMaxLz4Run = 16 * 1024 * 1024;
@@ -45,6 +48,18 @@ namespace dvb::SavePluginsLogic
 			return value;
 		}
 
+		/// The stream's size; its position is left where it was.
+		std::streamoff FileSize(std::istream& a_in)
+		{
+			const auto at = a_in.tellg();
+			a_in.seekg(0, std::ios::end);
+			const auto size = a_in.tellg();
+			a_in.seekg(at);
+			if (!a_in || size < 0)
+				throw FormatError("the file size is unknown");
+			return size;
+		}
+
 		/// The save's body, decoded on demand from the front.
 		class Body
 		{
@@ -56,7 +71,7 @@ namespace dvb::SavePluginsLogic
 					_decodedSize = ReadPod<std::uint32_t>(_in);
 					_left = ReadPod<std::uint32_t>(_in);
 					const auto start = _in.tellg();
-					if (!_in.seekg(0, std::ios::end) || _in.tellg() - start < static_cast<std::streamoff>(_left) || !_in.seekg(start))
+					if (FileSize(_in) - start < static_cast<std::streamoff>(_left))
 						throw FormatError("the file is truncated");
 				}
 			}
@@ -99,6 +114,12 @@ namespace dvb::SavePluginsLogic
 				return length;
 			}
 
+			void RequireRoom(std::size_t a_size) const
+			{
+				if (a_size > _decodedSize - _out.size())
+					throw FormatError("the compressed body is corrupt");
+			}
+
 			void DecodeSequence()
 			{
 				const auto token = Byte();
@@ -106,6 +127,7 @@ namespace dvb::SavePluginsLogic
 				if (literals > _left)
 					throw FormatError("the compressed body is corrupt");
 				const auto had = _out.size();
+				RequireRoom(literals);
 				_out.resize(had + literals);
 				ReadExact(_in, _out.data() + had, literals);
 				_left -= static_cast<std::uint32_t>(literals);
@@ -116,6 +138,7 @@ namespace dvb::SavePluginsLogic
 				if (offset == 0 || offset > _out.size())
 					throw FormatError("the compressed body is corrupt");
 				const auto match = Length(token & 15) + kLz4MinMatch;
+				RequireRoom(match);
 				for (std::size_t i = 0; i < match; ++i)
 					_out.push_back(_out[_out.size() - offset]);
 			}
@@ -211,12 +234,20 @@ namespace dvb::SavePluginsLogic
 			PluginInfo               info(std::string_view(body.Require(kPluginInfoPrefixSize + size)).substr(kPluginInfoPrefixSize, size));
 			std::vector<std::string> names;
 			info.Names(info.Pod<std::uint8_t>(), names);
-			if (!info.AtEnd())  // only saves from a game with light plugin support have the light list
+			if (static_cast<std::uint8_t>(body.Require(1)[0]) >= kFirstLightListForm)
 				info.Names(info.Pod<std::uint16_t>(), names);
 			if (!info.AtEnd())
 				throw FormatError("the plugin list does not match its stated size");
 			if (names.empty())
 				throw FormatError("the plugin list is empty");
+
+			if (compression == kUncompressed) {
+				const auto    at = kPluginInfoPrefixSize + size + kLastTableOffsetAt;
+				std::uint32_t lastTable;
+				std::memcpy(&lastTable, body.Require(at + sizeof(lastTable)).data() + at, sizeof(lastTable));
+				if (FileSize(a_in) < static_cast<std::streamoff>(lastTable) + static_cast<std::streamoff>(kLastTableMinSize))
+					throw FormatError("the file is truncated");
+			}
 			return names;
 		}
 	}
