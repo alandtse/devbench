@@ -380,6 +380,11 @@ irm "http://127.0.0.1:8930/api/events?since=0"   # ... lifecycle preLoadGame, th
   `preLoadGame` / `postLoadGame` for a load, `saveGame` for a save, readable over REST at
   `GET /api/events`. `blocked` is true when a `MessageBoxMenu` was open, behind which the engine
   drops both.
+- **`load` and `loadLast` answer with `pluginCheck`**: `{ status, missingCount, missingPlugins }`, the
+  plugins stored in the `.fos` against those the game has loaded. `status` is `clean`, `missing`, or
+  `unknown` (with a `reason`) when the save cannot be read. `requirePlugins:true` refuses the load (409)
+  unless it is `clean`; `list` with `checkPlugins:true` adds it to every save. It predicts only the
+  missing-content prompt.
 - **The console's `load` and `save` come here** (the reply has `redirected: "game"`), and
   must be on their own, not in a `;` line.
 

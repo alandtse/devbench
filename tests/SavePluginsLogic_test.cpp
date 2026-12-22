@@ -13,7 +13,7 @@ namespace
 {
 	using Names = std::vector<std::string>;
 
-	constexpr std::size_t kBodyPadding = 64;  // stands in for the save data after the plugin list
+	constexpr std::size_t kSaveDataSize = 64;
 
 	template <class T>
 	void Append(std::string& a_out, T a_value)
@@ -41,7 +41,7 @@ namespace
 		std::string body;
 		Append(body, static_cast<std::uint8_t>(a_light ? 78 : 77));
 		Append(body, static_cast<std::uint32_t>(info.size()));
-		return body + info + std::string(kBodyPadding, '\x7f');
+		return body + info;
 	}
 
 	std::string MakeHeader(std::uint16_t a_compression, std::uint32_t a_version = 12)
@@ -55,6 +55,35 @@ namespace
 		std::string save = "TESV_SAVEGAME";
 		Append(save, static_cast<std::uint32_t>(header.size()));
 		return save + header + std::string(4 * 2 * 4, '\0');
+	}
+
+	/// a_head through the plugin list, then the file location table, save data and the table its second offset points at.
+	std::string WithSaveData(std::string a_head)
+	{
+		Append(a_head, std::uint32_t{ 0 });
+		Append(a_head, static_cast<std::uint32_t>(a_head.size() + sizeof(std::uint32_t) + kSaveDataSize));
+		return a_head + std::string(kSaveDataSize + 8, '\x7f');
+	}
+
+	std::string MakeUncompressed(const Names& a_regular, const Names* a_light = nullptr)
+	{
+		return WithSaveData(MakeHeader(0) + MakeBody(a_regular, a_light));
+	}
+
+	std::string MakeFallout(const Names& a_regular, const Names* a_light = nullptr, std::uint32_t a_version = 15)
+	{
+		std::string header;
+		Append(header, a_version);
+		header += "character fields the reader skips";
+		Append(header, std::uint32_t{ 4 });
+		Append(header, std::uint32_t{ 2 });
+		std::string save = "FO4_SAVEGAME";
+		Append(save, static_cast<std::uint32_t>(header.size()));
+		save += header + std::string(4 * 2 * 4, '\0');
+		auto body = MakeBody(a_regular, a_light);
+		save += body[0];
+		AppendName(save, "1.10.163.0");
+		return WithSaveData(save + body.substr(1));
 	}
 
 	void AppendLz4Length(std::string& a_out, std::size_t a_length)
@@ -109,20 +138,27 @@ TEST_CASE("missing regular and light plugins are both named")
 
 TEST_CASE("a save without a light list reads its regular plugins")
 {
-	CHECK((MissingFrom(MakeHeader(0) + MakeBody({ "Skyrim.esm", "A.esp" }, nullptr), { "Skyrim.esm" }) == Names{ "A.esp" }));
+	CHECK((MissingFrom(MakeUncompressed({ "Skyrim.esm", "A.esp" }), { "Skyrim.esm" }) == Names{ "A.esp" }));
 }
 
 TEST_CASE("an uncompressed save reads both lists")
 {
 	const Names light{ "B.esl" };
-	CHECK((MissingFrom(MakeHeader(0) + MakeBody({ "Skyrim.esm", "A.esp" }, &light), { "Skyrim.esm" }) == Names{ "A.esp", "B.esl" }));
+	CHECK((MissingFrom(MakeUncompressed({ "Skyrim.esm", "A.esp" }, &light), { "Skyrim.esm" }) == Names{ "A.esp", "B.esl" }));
+}
+
+TEST_CASE("a Fallout 4 save reads both lists, and its regular plugins when it has no light list")
+{
+	const Names light{ "B.esl" };
+	CHECK((MissingFrom(MakeFallout({ "Fallout4.esm", "A.esp" }, &light), { "Fallout4.esm" }) == Names{ "A.esp", "B.esl" }));
+	CHECK(MissingFrom(MakeFallout({ "Fallout4.esm" }), { "fallout4.ESM" }).empty());
 }
 
 TEST_CASE("LZ4 matches, including overlapping ones, are expanded")
 {
 	// "aaaaaaaa" is one literal 'a' and a 7-byte match at offset 1.
 	const Names names{ "aaaaaaaa" };
-	const auto  body = MakeBody(names, nullptr);
+	const auto  body = MakeBody(names, nullptr) + std::string(kSaveDataSize, '\x7f');
 	const auto  head = body.substr(0, 9);  // through the first 'a'
 	std::string block(1, static_cast<char>(9 << 4 | (7 - 4)));
 	block += head;
@@ -136,32 +172,30 @@ TEST_CASE("LZ4 matches, including overlapping ones, are expanded")
 TEST_CASE("a truncated save is unreadable, never clean")
 {
 	const Names light{ "B.esl" };
-	const auto  unreadableUpTo = [](const std::string& a_save, std::size_t a_end) {
-		for (std::size_t size = 0; size < a_end; ++size) {
-			const auto result = Read(a_save.substr(0, size));
+	for (const auto& save : { MakeSave({ "Skyrim.esm" }, light), MakeUncompressed({ "Skyrim.esm" }, &light), MakeFallout({ "Fallout4.esm" }, &light) }) {
+		CHECK(Read(save).plugins.has_value());
+		for (std::size_t size = 0; size < save.size(); ++size) {
+			const auto result = Read(save.substr(0, size));
 			CHECK(!result.plugins.has_value());
 			CHECK(!result.error.empty());
 		}
-	};
-	const auto compressed = MakeSave({ "Skyrim.esm" }, light);
-	unreadableUpTo(compressed, compressed.size());
-	const auto uncompressed = MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light);
-	unreadableUpTo(uncompressed, uncompressed.size() - kBodyPadding);  // nothing states an uncompressed body's length
+	}
 }
 
 TEST_CASE("unknown formats are unreadable")
 {
 	const auto body = MakeBody({ "Skyrim.esm" }, nullptr);
-	CHECK(!Read("FO4_SAVEGAME" + body).plugins);
-	CHECK(!Read(MakeHeader(0, 9) + body).plugins);
-	CHECK(!Read(MakeHeader(1) + body).plugins);
-	CHECK(!Read(MakeHeader(0) + MakeBody({}, nullptr)).plugins);
+	CHECK(!Read("TES4_SAVEGAME" + body).plugins);
+	CHECK(!Read(WithSaveData(MakeHeader(0, 9) + body)).plugins);
+	CHECK(!Read(WithSaveData(MakeHeader(1) + body)).plugins);
+	CHECK(!Read(MakeFallout({ "Fallout4.esm" }, nullptr, 11)).plugins);
+	CHECK(!Read(MakeUncompressed({})).plugins);
 }
 
 TEST_CASE("a plugin list that disagrees with its stated size is unreadable")
 {
 	const auto header = MakeHeader(0);
-	auto       save = header + MakeBody({ "Skyrim.esm" }, nullptr);
+	auto       save = MakeUncompressed({ "Skyrim.esm" });
 	++save[header.size() + 1];
 	CHECK(!Read(save).plugins);
 	save[header.size() + 1] -= 2;
@@ -176,6 +210,7 @@ TEST_CASE("corrupt LZ4 is unreadable")
 	std::string block = "\xf0";
 	AppendLz4Length(block, body.size());
 	CHECK(Read(Compressed(block + body, body.size())).plugins.has_value());
+	CHECK(!Read(Compressed(block + body, body.size() - 1)).plugins);        // decodes past the stated size
 	CHECK(!Read(Compressed(block + body, 10)).plugins);                     // the list is longer than the stated body
 	CHECK(!Read(Compressed(std::string("\x10z\x05\x00", 4), 64)).plugins);  // match before the start
 	CHECK(!Read(Compressed(std::string("\x10z\x00\x00", 4), 64)).plugins);  // zero offset

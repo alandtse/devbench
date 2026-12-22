@@ -15,7 +15,7 @@ namespace dvb::SavePluginsLogic
 		std::string                             error;  // why plugins is empty
 	};
 
-	/// Reads the plugin list out of a Skyrim SE / AE / VR .ess, decoding only as much of the body as the list needs. a_in must
+	/// Reads the plugin list out of a Skyrim SE / AE / VR .ess or a Fallout 4 / VR .fos, decoding only as much of the body as the list needs. a_in must
 	/// be a binary stream at the start of the file.
 	ReadResult ReadPlugins(std::istream& a_in);
 
