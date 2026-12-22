@@ -395,6 +395,11 @@ case loaded from in game; a name outside the profile answered 404. The same ran 
 1.2.72 the same day (profile-local saves, `__MO_Saves`): a main-menu `load`, an in-game `save`,
 the console reroute loading it back, and the 404. Not run on 1.10.163 or 1.10.984.
 
+`pluginCheck` checked live on 2026-12-22. FO4VR 1.2.72: a save predicted to miss one plugin raised the
+missing-content box naming that plugin, and a `clean` one loaded with no box. Flat 1.11.240: `list` and the
+409 worked, but with mods active every save tried, `clean` or not, first raised the game's
+`$LoadVanillaSaveWithMods` Yes/No box, which the check does not predict; what follows a Yes was not run.
+
 ## `nodes`, the short version
 
 The on-demand form of the F4VR Common Framework's `sDumpDataOnceNames` dumps. There, a
