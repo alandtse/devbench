@@ -42,6 +42,7 @@
 #include "core/Probe.h"
 #include "core/ReplayTrajectory.h"
 #include "core/RunStatusLogic.h"
+#include "core/SavePluginsLogic.h"
 #include "core/ScenarioPolicy.h"
 #include "core/SceneBudgetLogic.h"
 #include "core/Server.h"
@@ -428,6 +429,71 @@ namespace dvb
 				a_out["metaNote"] = "none of the matched saves' .ess headers could be read";
 		}
 
+		struct LoadedPlugins
+		{
+			std::vector<std::string> names;
+			std::string              error;
+		};
+
+		LoadedPlugins ReadLoadedPlugins()
+		{
+			LoadedPlugins out;
+			try {
+				const json names = MainThread::RunAndWait([]() -> json {
+					json  found = json::array();
+					auto* dh = RE::TESDataHandler::GetSingleton();
+					if (!dh)
+						return found;
+					const auto add = [&](const RE::TESFile* const* a_files, std::size_t a_count) {
+						for (std::size_t i = 0; i < a_count; ++i)
+							if (a_files[i])
+								found.push_back(FromGame(a_files[i]->GetFilename()));
+					};
+					add(dh->GetLoadedMods(), dh->GetLoadedModCount());
+					add(dh->GetLoadedLightMods(), dh->GetLoadedLightModCount());
+					return found;
+				});
+				out.names = names.get<std::vector<std::string>>();
+				if (out.names.empty())
+					out.error = "the game has not loaded its plugins yet";
+			} catch (const ToolError& e) {
+				out.error = std::format("the game's loaded plugins could not be read: {}", e.what());
+			}
+			return out;
+		}
+
+		json CheckSavePlugins(const fs::path& a_dir, const std::string& a_name, const LoadedPlugins& a_loaded)
+		{
+			const auto unknown = [](const std::string& a_reason) { return json{ { "status", "unknown" }, { "reason", a_reason } }; };
+			if (!a_loaded.error.empty())
+				return unknown(a_loaded.error);
+			const std::string file = a_name + ".ess";
+			std::ifstream     in(a_dir / std::u8string_view(reinterpret_cast<const char8_t*>(file.data()), file.size()), std::ios::binary);
+			if (!in)
+				return unknown("the save could not be opened");
+			auto saved = SavePluginsLogic::ReadPlugins(in);
+			if (!saved.plugins)
+				return unknown(saved.error);
+			for (auto& name : *saved.plugins)
+				name = FromGame(name);
+			const auto missing = SavePluginsLogic::Missing(*saved.plugins, a_loaded.names);
+			return json{ { "status", missing.empty() ? "clean" : "missing" }, { "missingCount", missing.size() }, { "missingPlugins", missing } };
+		}
+
+		json CheckBeforeLoad(const json& a_args, const fs::path& a_dir, const std::string& a_name)
+		{
+			const bool require = BooleanArgument(a_args, "requirePlugins", false);
+			json       check = CheckSavePlugins(a_dir, a_name, ReadLoadedPlugins());
+			if (!require || check["status"] == "clean")
+				return check;
+			if (check["status"] == "unknown")
+				throw ToolError(409, std::format("save '{}' not loaded: its plugins could not be checked ({})", a_name, check["reason"].get<std::string>()));
+			std::string names;
+			for (const auto& name : check["missingPlugins"])
+				names += (names.empty() ? "" : ", ") + name.get<std::string>();
+			throw ToolError(409, std::format("save '{}' not loaded: {} of its plugins are not loaded in this game: {}", a_name, check["missingCount"].get<std::size_t>(), names));
+		}
+
 		// Pending until the main thread starts the delete; Abandoned when the caller timed out first, so a late task is a no-op.
 		struct DeleteJob
 		{
@@ -476,6 +542,11 @@ namespace dvb
 					{ "note", "sorted newest-first; saves[0] is the most recent (loadLast uses it). Pass 'limit' to cap the count." } };
 				if (a_args.value("detail", false))
 					AttachSaveDetail(saveDir, entries, saves, out);
+				if (BooleanArgument(a_args, "checkPlugins", false)) {
+					const auto loaded = ReadLoadedPlugins();
+					for (std::size_t i = 0; i < entries.size(); ++i)
+						saves[i]["pluginCheck"] = CheckSavePlugins(saveDir, entries[i].name, loaded);
+				}
 				out["saves"] = std::move(saves);
 				return out;
 			}
@@ -671,13 +742,14 @@ namespace dvb
 				if (saves.empty())
 					throw ToolError(404, std::format("no .ess saves in {}", saveDir.string()));
 				const std::string name = saves.front().name;
+				json              pluginCheck = CheckBeforeLoad(a_args, saveDir, name);
 				Recording::NoteLoadEntry(name);  // reproducible entry point for a later recording
 				task->AddTask([name = ToGame(name)]() {
 					if (auto* m = RE::BGSSaveLoadManager::GetSingleton())
 						m->Load(name.c_str(), false);
 				});
 				logs::info("devbench: game loadLast -> '{}'", name);
-				return json{ { "queued", true }, { "action", action }, { "name", name }, { "note", kLoadNote } };
+				return json{ { "queued", true }, { "action", action }, { "name", name }, { "pluginCheck", std::move(pluginCheck) }, { "note", kLoadNote } };
 			}
 			if (action == "save" || action == "load") {
 				const std::string name = a_args.value("name", a_args.value("save", std::string{}));
@@ -685,6 +757,7 @@ namespace dvb
 					throw ToolError(400, std::format("action '{}' requires a 'name'", action));
 				const bool isSave = (action == "save");
 				auto       file = name;
+				json       pluginCheck;
 				if (!isSave) {
 					// Validate the save exists rather than silently queueing a no-op load
 					// (a bare {queued:true} on a bad name is a cold-start trap for agents).
@@ -695,6 +768,7 @@ namespace dvb
 					if (it == saves.end())
 						throw ToolError(404, std::format("save '{}' not found in {} — use action='list' for valid names", name, saveDir.string()));
 					file = it->name;
+					pluginCheck = CheckBeforeLoad(a_args, saveDir, file);
 					Recording::NoteLoadEntry(name);  // reproducible entry point for a later recording
 				}
 				if (isSave) {
@@ -706,13 +780,15 @@ namespace dvb
 						auto* m = RE::BGSSaveLoadManager::GetSingleton();
 						if (!m)
 							return;
-						m->Load(file.c_str(), false);  // checkForMods=false skips the mod-mismatch modal
+						m->Load(file.c_str(), false);
 					});
 				}
 				logs::info("devbench: game {} '{}'", action, name);
 				json out{ { "queued", true }, { "action", action }, { "name", name } };
-				if (!isSave)
+				if (!isSave) {
+					out["pluginCheck"] = std::move(pluginCheck);
 					out["note"] = kLoadNote;
+				}
 				return out;
 			}
 			if (action == "delete") {
@@ -3558,9 +3634,14 @@ namespace dvb
 			"saveType [inferred from the filename], screenshot, fileTimeUnix — read directly from "
 			"the save's own .ess header, same bytes the vanilla Load menu shows, so it works even "
 			"before anything has loaded) plus top-level metaAvailable/metaNote if none parsed; "
+			"'checkPlugins'=true adds 'pluginCheck' per returned save: { status, missingCount, missingPlugins } from the "
+			"plugins stored in the save against those loaded in this game; status is clean, missing, or unknown (with a "
+			"'reason') when the save or the loaded plugins could not be read. 'load' and 'loadLast' answer with the same "
+			"pluginCheck, and with 'requirePlugins'=true refuse (409, naming the plugins) unless it is clean. It predicts "
+			"only the missing-plugin prompt: a clean save can still raise other message boxes. A save with missing plugins "
+			"raises that prompt from the main menu; from a running game it can drop to the main menu without one; "
 			"'loadLast' loads the most recent save (a settled real-game state — avoids coc's "
-			"heavy new-game init); 'load'/'save' take a 'name' ('load' skips the mod-mismatch "
-			"confirmation modal). 'delete' (param 'name') removes that save through the engine's own "
+			"heavy new-game init); 'load'/'save' take a 'name'. 'delete' (param 'name') removes that save through the engine's own "
 			"Delete (SE/AE only, irreversible) and reports the result. All other actions except 'list' are "
 			"fire-and-forget; watch lifecycle events / "
 			"inspect playerLoaded for completion. 'advanceTime' (param 'hours', non-zero, may be "
@@ -3595,6 +3676,8 @@ namespace dvb
 								{ "filter", json{ { "type", "string" }, { "description", "list only: case-insensitive substring to match against save names" } } },
 								{ "limit", json{ { "type", "integer" }, { "description", "list only: cap the number of saves returned (newest-first); must be > 0 if given" } } },
 								{ "detail", json{ { "type", "boolean" }, { "description", "list only: add per-save character/location/level metadata (default false)" } } },
+								{ "checkPlugins", json{ { "type", "boolean" }, { "description", "list only: add a 'pluginCheck' to each returned save (reads the start of every one; default false)" } } },
+								{ "requirePlugins", json{ { "type", "boolean" }, { "description", "load/loadLast: answer 409 and load nothing unless pluginCheck is clean (default false: load and report it)" } } },
 								{ "hours", json{ { "type", "number" }, { "description", "advanceTime: hours to add to the calendar (non-zero; negative rewinds within the current session)" } } },
 								{ "scale", json{ { "type", "number" }, { "description", "setTimeScale: game speed multiplier, 0.1..3.0 (0 freezes, and needs freeze:true)" } } },
 								{ "holdMs", json{ { "type", "integer" }, { "description", "setTimeScale: how long the scale stays in effect before the previous scale is restored (default 60000, max 3600000)" } } },
