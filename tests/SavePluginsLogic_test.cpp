@@ -211,6 +211,17 @@ TEST_CASE("the form version decides whether the light list is stored")
 	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light, 77))).plugins);
 }
 
+TEST_CASE("a location table that points at or before the plugin list is unreadable")
+{
+	const auto save = MakeUncompressed({ "Skyrim.esm" });
+	const auto offsetAt = save.size() - 8 - kSaveDataSize - sizeof(std::uint32_t);
+	for (const auto offset : { std::size_t{ 0 }, MakeHeader(0).size(), offsetAt }) {
+		std::string bytes;
+		Append(bytes, static_cast<std::uint32_t>(offset));
+		CHECK(!Read(std::string(save).replace(offsetAt, bytes.size(), bytes)).plugins);
+	}
+}
+
 TEST_CASE("corrupt LZ4 is unreadable")
 {
 	const auto  body = MakeBody({ "Skyrim.esm" }, nullptr);

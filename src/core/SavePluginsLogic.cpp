@@ -273,7 +273,10 @@ namespace dvb::SavePluginsLogic
 
 			if (compression == kUncompressed) {
 				body.Take(kLastTableOffsetAt);
-				if (FileSize(a_in) < static_cast<std::streamoff>(body.Pod<std::uint32_t>()) + static_cast<std::streamoff>(kLastTableMinSize))
+				const std::streamoff lastTable = body.Pod<std::uint32_t>();
+				if (lastTable < a_in.tellg())
+					throw FormatError("the file location table is corrupt");
+				if (FileSize(a_in) < lastTable + static_cast<std::streamoff>(kLastTableMinSize))
 					throw FormatError("the file is truncated");
 			}
 			return names;
