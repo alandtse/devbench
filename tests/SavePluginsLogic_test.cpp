@@ -27,7 +27,7 @@ namespace
 		a_out += a_name;
 	}
 
-	std::string MakeBody(const Names& a_regular, const Names* a_light)
+	std::string MakeBody(const Names& a_regular, const Names* a_light, std::uint8_t a_lightForm = 78, std::uint8_t a_regularForm = 77)
 	{
 		std::string info;
 		Append(info, static_cast<std::uint8_t>(a_regular.size()));
@@ -39,7 +39,7 @@ namespace
 				AppendName(info, name);
 		}
 		std::string body;
-		Append(body, static_cast<std::uint8_t>(a_light ? 78 : 77));
+		Append(body, static_cast<std::uint8_t>(a_light ? a_lightForm : a_regularForm));
 		Append(body, static_cast<std::uint32_t>(info.size()));
 		return body + info;
 	}
@@ -80,7 +80,7 @@ namespace
 		std::string save = "FO4_SAVEGAME";
 		Append(save, static_cast<std::uint32_t>(header.size()));
 		save += header + std::string(4 * 2 * 4, '\0');
-		auto body = MakeBody(a_regular, a_light);
+		auto body = MakeBody(a_regular, a_light, 68, 67);
 		save += body[0];
 		AppendName(save, "1.10.163.0");
 		return WithSaveData(save + body.substr(1));
@@ -202,6 +202,13 @@ TEST_CASE("a plugin list that disagrees with its stated size is unreadable")
 	CHECK(!Read(save).plugins);
 	save[header.size() + 4] = '\x7f';
 	CHECK(!Read(save).plugins);
+}
+
+TEST_CASE("the form version decides whether the light list is stored")
+{
+	const Names light{ "B.esl" };
+	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, nullptr, 78, 78))).plugins);
+	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light, 77))).plugins);
 }
 
 TEST_CASE("corrupt LZ4 is unreadable")

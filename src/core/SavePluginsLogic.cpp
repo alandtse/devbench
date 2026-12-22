@@ -18,11 +18,12 @@ namespace dvb::SavePluginsLogic
 		{
 			std::string_view magic;
 			std::uint32_t    version;
-			bool             statesCompression;  // the header ends with a u16 compression type
-			bool             statesGameVersion;  // a version string precedes the plugin list
+			bool             statesCompression;   // the header ends with a u16 compression type
+			bool             statesGameVersion;   // a version string precedes the plugin list
+			std::uint8_t     firstLightListForm;  // form version from which the light plugin list is stored
 		};
-		constexpr Format kSkyrim{ "TESV_SAVEGAME", 12, true, false };  // SE, AE and VR; the 2011 game wrote 7..9
-		constexpr Format kFallout4{ "FO4_SAVEGAME", 15, false, true };
+		constexpr Format kSkyrim{ "TESV_SAVEGAME", 12, true, false, 78 };  // SE, AE and VR; the 2011 game wrote 7..9
+		constexpr Format kFallout4{ "FO4_SAVEGAME", 15, false, true, 68 };
 
 		constexpr std::uint16_t kUncompressed = 0;
 		constexpr std::uint16_t kLz4 = 2;
@@ -251,8 +252,8 @@ namespace dvb::SavePluginsLogic
 			if (compression != kUncompressed && compression != kLz4)
 				throw FormatError(std::format("compression type {} is not supported", compression));
 
-			Body body(a_in, compression == kLz4);
-			body.Pod<std::uint8_t>();  // form version
+			Body       body(a_in, compression == kLz4);
+			const auto formVersion = body.Pod<std::uint8_t>();
 			if (format.statesGameVersion)
 				body.Take(body.Pod<std::uint16_t>());
 			const auto size = body.Pod<std::uint32_t>();
@@ -263,7 +264,7 @@ namespace dvb::SavePluginsLogic
 			PluginInfo               info(bytes);
 			std::vector<std::string> names;
 			info.Names(info.Pod<std::uint8_t>(), names);
-			if (!info.AtEnd())  // only saves from a game with light plugin support have the light list
+			if (formVersion >= format.firstLightListForm)
 				info.Names(info.Pod<std::uint16_t>(), names);
 			if (!info.AtEnd())
 				throw FormatError("the plugin list does not match its stated size");
