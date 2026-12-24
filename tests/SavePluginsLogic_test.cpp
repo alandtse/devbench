@@ -204,11 +204,18 @@ TEST_CASE("a plugin list that disagrees with its stated size is unreadable")
 	CHECK(!Read(save).plugins);
 }
 
-TEST_CASE("the form version decides whether the light list is stored")
+TEST_CASE("the light list is required from its form version and read before it when stored")
 {
 	const Names light{ "B.esl" };
 	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, nullptr, 78, 78))).plugins);
-	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light, 77))).plugins);
+	CHECK((MissingFrom(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light, 77)), { "Skyrim.esm" }) == light));
+}
+
+TEST_CASE("plugin names outside ASCII are compared without case")
+{
+	const Names saved{ "Mod_\xC3\x89t\xC3\xA9.esp", "\xD0\x9C\xD0\xBE\xD0\xB4.esp" };
+	CHECK(Missing(saved, { "mod_\xC3\xA9T\xC3\x89.ESP", "\xD0\xBC\xD0\x9E\xD0\x94.esp" }).empty());
+	CHECK((Missing(saved, { "Mod_Ete.esp", "Mod_\xC3\xA8t\xC3\xA9.esp" }) == saved));
 }
 
 TEST_CASE("a location table that points at or before the plugin list is unreadable")

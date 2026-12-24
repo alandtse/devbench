@@ -19,6 +19,6 @@ namespace dvb::SavePluginsLogic
 	/// be a binary stream at the start of the file.
 	ReadResult ReadPlugins(std::istream& a_in);
 
-	/// The names in a_saved that a_loaded lacks, compared without case, in a_saved's order.
+	/// The names in a_saved that a_loaded lacks, UTF-8 and compared without case, in a_saved's order.
 	std::vector<std::string> Missing(const std::vector<std::string>& a_saved, const std::vector<std::string>& a_loaded);
 }

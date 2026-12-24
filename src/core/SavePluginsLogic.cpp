@@ -1,6 +1,7 @@
 #include "core/SavePluginsLogic.h"
 
 #include "core/FormSearchLogic.h"
+#include "core/GameText.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -264,7 +265,8 @@ namespace dvb::SavePluginsLogic
 			PluginInfo               info(bytes);
 			std::vector<std::string> names;
 			info.Names(info.Pod<std::uint8_t>(), names);
-			if (formVersion >= format.firstLightListForm)
+			// Skyrim VR with light plugin support has written the list under the older form version too.
+			if (formVersion >= format.firstLightListForm || !info.AtEnd())
 				info.Names(info.Pod<std::uint16_t>(), names);
 			if (!info.AtEnd())
 				throw FormatError("the plugin list does not match its stated size");
@@ -294,9 +296,14 @@ namespace dvb::SavePluginsLogic
 
 	std::vector<std::string> Missing(const std::vector<std::string>& a_saved, const std::vector<std::string>& a_loaded)
 	{
+		const auto same = [](const std::string& a_left, const std::string& a_right) {
+			if (detail::IsAscii(a_left) || detail::IsAscii(a_right))
+				return FormSearchLogic::EqualsCI(a_left, a_right);
+			return SameFileName(a_left, a_right);
+		};
 		std::vector<std::string> missing;
 		std::ranges::copy_if(a_saved, std::back_inserter(missing), [&](const std::string& a_name) {
-			return std::ranges::none_of(a_loaded, [&](const std::string& a_other) { return FormSearchLogic::EqualsCI(a_name, a_other); });
+			return std::ranges::none_of(a_loaded, [&](const std::string& a_other) { return same(a_name, a_other); });
 		});
 		return missing;
 	}
