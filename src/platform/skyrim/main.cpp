@@ -22,6 +22,7 @@
 #include "core/GameState.h"
 #include "core/GameText.h"
 #include "core/HostApi.h"
+#include "core/SavePluginCheck.h"
 #include "core/Server.h"
 #include "core/VRInput.h"
 #include "core/tools/CommonTools.h"
@@ -180,6 +181,7 @@ namespace
 		// is inert if its framework isn't installed; both drive devbench via dvb::RunTool, so they
 		// need the server (g_server). SMF and FUCK are independent — host either, both, or neither.
 		if (a_msg->type == SKSE::MessagingInterface::kDataLoaded && g_server) {
+			dvb::SavePluginCheck::OnDataLoaded();
 			if (g_config.alwaysActive) {
 				if (dvb::BackgroundRun::SetAlwaysActive(true))
 					logs::info("devbench: bAlwaysActive forced on (alwaysActive config)");

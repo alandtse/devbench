@@ -70,7 +70,7 @@ namespace
 		return WithSaveData(MakeHeader(0) + MakeBody(a_regular, a_light));
 	}
 
-	std::string MakeFallout(const Names& a_regular, const Names* a_light = nullptr, std::uint32_t a_version = 15)
+	std::string MakeFallout(const Names& a_regular, const Names* a_light = nullptr, std::uint32_t a_version = 15, std::uint8_t a_lightForm = 68)
 	{
 		std::string header;
 		Append(header, a_version);
@@ -80,7 +80,7 @@ namespace
 		std::string save = "FO4_SAVEGAME";
 		Append(save, static_cast<std::uint32_t>(header.size()));
 		save += header + std::string(4 * 2 * 4, '\0');
-		auto body = MakeBody(a_regular, a_light, 68, 67);
+		auto body = MakeBody(a_regular, a_light, a_lightForm, 67);
 		save += body[0];
 		AppendName(save, "1.10.163.0");
 		return WithSaveData(save + body.substr(1));
@@ -204,11 +204,18 @@ TEST_CASE("a plugin list that disagrees with its stated size is unreadable")
 	CHECK(!Read(save).plugins);
 }
 
-TEST_CASE("the light list is required from its form version and read before it when stored")
+TEST_CASE("Skyrim form 78 requires the light list, form 77 may store it and older ones may not")
 {
 	const Names light{ "B.esl" };
 	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, nullptr, 78, 78))).plugins);
 	CHECK((MissingFrom(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light, 77)), { "Skyrim.esm" }) == light));
+	CHECK(!Read(WithSaveData(MakeHeader(0) + MakeBody({ "Skyrim.esm" }, &light, 76))).plugins);
+}
+
+TEST_CASE("Fallout 4 form 67 may not store a light list")
+{
+	const Names empty;
+	CHECK(!Read(MakeFallout({ "Fallout4.esm" }, &empty, 15, 67)).plugins);
 }
 
 TEST_CASE("plugin names outside ASCII are compared without case")

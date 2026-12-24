@@ -9,6 +9,10 @@
 /// The `game` tool's pluginCheck, shared by every game: does a save need plugins this game has not loaded?
 namespace dvb::SavePluginCheck
 {
+	/// Keeps the loaded plugin names, so a check needs no main-thread task and answers while that thread is busy.
+	/// Main thread, once the game has loaded its plugins.
+	void OnDataLoaded();
+
 	/// Adds `pluginCheck` to each entry of a_saves ({ name, ... }) when a_args has checkPlugins.
 	void AddToList(const json& a_args, const std::filesystem::path& a_dir, std::string_view a_extension, json& a_saves);
 

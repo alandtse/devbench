@@ -8,6 +8,8 @@
 
 #include <format>
 #include <fstream>
+#include <mutex>
+#include <utility>
 #include <vector>
 
 namespace dvb::SavePluginCheck
@@ -22,9 +24,18 @@ namespace dvb::SavePluginCheck
 			std::string              error;
 		};
 
+		std::mutex               g_pluginsAtDataLoadMutex;
+		std::vector<std::string> g_pluginsAtDataLoad;
+
 		LoadedPlugins ReadLoadedPlugins()
 		{
 			LoadedPlugins out;
+			{
+				const std::scoped_lock lock{ g_pluginsAtDataLoadMutex };
+				out.names = g_pluginsAtDataLoad;
+			}
+			if (!out.names.empty())
+				return out;
 			try {
 				out.names = MainThread::RunAndWait([]() -> json { return game::LoadedPluginNames(); }).get<std::vector<std::string>>();
 				if (out.names.empty())
@@ -35,23 +46,34 @@ namespace dvb::SavePluginCheck
 			return out;
 		}
 
+		json Unknown(const std::string& a_reason)
+		{
+			return json{ { "status", "unknown" }, { "reason", a_reason } };
+		}
+
 		json Check(const fs::path& a_dir, const std::string& a_name, std::string_view a_extension, const LoadedPlugins& a_loaded)
 		{
-			const auto unknown = [](const std::string& a_reason) { return json{ { "status", "unknown" }, { "reason", a_reason } }; };
 			if (!a_loaded.error.empty())
-				return unknown(a_loaded.error);
+				return Unknown(a_loaded.error);
 			const auto    file = std::format("{}{}", a_name, a_extension);
 			std::ifstream in(a_dir / std::u8string_view(reinterpret_cast<const char8_t*>(file.data()), file.size()), std::ios::binary);
 			if (!in)
-				return unknown("the save could not be opened");
+				return Unknown("the save could not be opened");
 			auto saved = SavePluginsLogic::ReadPlugins(in);
 			if (!saved.plugins)
-				return unknown(saved.error);
+				return Unknown(saved.error);
 			for (auto& name : *saved.plugins)
 				name = FromGame(name);
 			const auto missing = SavePluginsLogic::Missing(*saved.plugins, a_loaded.names);
 			return json{ { "status", missing.empty() ? "clean" : "missing" }, { "missingCount", missing.size() }, { "missingPlugins", missing } };
 		}
+	}
+
+	void OnDataLoaded()
+	{
+		auto                   names = game::LoadedPluginNames();
+		const std::scoped_lock lock{ g_pluginsAtDataLoadMutex };
+		g_pluginsAtDataLoad = std::move(names);
 	}
 
 	void AddToList(const json& a_args, const fs::path& a_dir, std::string_view a_extension, json& a_saves)
@@ -68,6 +90,8 @@ namespace dvb::SavePluginCheck
 		const bool require = a_args.value("requirePlugins", false);
 		if (require && a_args.contains("dir"))
 			throw ToolError(400, "game: 'requirePlugins' does not take 'dir'; the game loads from its own save folder, so the file checked could be another one");
+		if (a_args.contains("dir"))
+			return Unknown("'dir' was given; the game loads from its own save folder, so the file checked could be another one");
 		json check = Check(a_dir, a_name, a_extension, ReadLoadedPlugins());
 		if (!require || check["status"] == "clean")
 			return check;

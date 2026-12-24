@@ -21,10 +21,11 @@ namespace dvb::SavePluginsLogic
 			std::uint32_t    version;
 			bool             statesCompression;   // the header ends with a u16 compression type
 			bool             statesGameVersion;   // a version string precedes the plugin list
-			std::uint8_t     firstLightListForm;  // form version from which the light plugin list is stored
+			std::uint8_t     firstLightListForm;  // form version from which the light plugin list may be stored
+			std::uint8_t     requiredLightListForm;
 		};
-		constexpr Format kSkyrim{ "TESV_SAVEGAME", 12, true, false, 78 };  // SE, AE and VR; the 2011 game wrote 7..9
-		constexpr Format kFallout4{ "FO4_SAVEGAME", 15, false, true, 68 };
+		constexpr Format kSkyrim{ "TESV_SAVEGAME", 12, true, false, 77, 78 };  // SE, AE and VR; the 2011 game wrote 7..9
+		constexpr Format kFallout4{ "FO4_SAVEGAME", 15, false, true, 68, 68 };
 
 		constexpr std::uint16_t kUncompressed = 0;
 		constexpr std::uint16_t kLz4 = 2;
@@ -265,8 +266,7 @@ namespace dvb::SavePluginsLogic
 			PluginInfo               info(bytes);
 			std::vector<std::string> names;
 			info.Names(info.Pod<std::uint8_t>(), names);
-			// Skyrim VR with light plugin support has written the list under the older form version too.
-			if (formVersion >= format.firstLightListForm || !info.AtEnd())
+			if (formVersion >= format.requiredLightListForm || (formVersion >= format.firstLightListForm && !info.AtEnd()))
 				info.Names(info.Pod<std::uint16_t>(), names);
 			if (!info.AtEnd())
 				throw FormatError("the plugin list does not match its stated size");
