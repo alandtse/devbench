@@ -3,6 +3,7 @@
 // definitions — if this file grows, whatever was added probably belongs in a tool.
 
 #include "core/GameState.h"
+#include "core/GameText.h"
 #include "core/Host.h"
 #include "core/Log.h"
 
@@ -111,6 +112,19 @@ namespace dvb::game
 		if (raw >= kImplausible)
 			return -1;
 		return static_cast<int>(raw);
+	}
+
+	std::vector<std::string> LoadedPluginNames()
+	{
+		std::vector<std::string> names;
+		// GetSingleton's default argument caches VR's plugin list on its first call, which must not be before data load.
+		auto* dh = RE::TESDataHandler::GetSingleton(false);
+		if (!dh)
+			return names;
+		for (const auto* file : dh->files)
+			if (file && file->IsActive())
+				names.push_back(FromGame(file->GetFilename()));
+		return names;
 	}
 }
 

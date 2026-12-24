@@ -42,6 +42,7 @@
 #include "core/Probe.h"
 #include "core/ReplayTrajectory.h"
 #include "core/RunStatusLogic.h"
+#include "core/SavePluginCheck.h"
 #include "core/ScenarioPolicy.h"
 #include "core/SceneBudgetLogic.h"
 #include "core/Server.h"
@@ -476,6 +477,7 @@ namespace dvb
 					{ "note", "sorted newest-first; saves[0] is the most recent (loadLast uses it). Pass 'limit' to cap the count." } };
 				if (a_args.value("detail", false))
 					AttachSaveDetail(saveDir, entries, saves, out);
+				SavePluginCheck::AddToList(a_args, saveDir, ".ess", saves);
 				out["saves"] = std::move(saves);
 				return out;
 			}
@@ -671,13 +673,14 @@ namespace dvb
 				if (saves.empty())
 					throw ToolError(404, std::format("no .ess saves in {}", saveDir.string()));
 				const std::string name = saves.front().name;
+				json              pluginCheck = SavePluginCheck::BeforeLoad(a_args, saveDir, name, ".ess");
 				Recording::NoteLoadEntry(name);  // reproducible entry point for a later recording
 				task->AddTask([name = ToGame(name)]() {
 					if (auto* m = RE::BGSSaveLoadManager::GetSingleton())
 						m->Load(name.c_str(), false);
 				});
 				logs::info("devbench: game loadLast -> '{}'", name);
-				return json{ { "queued", true }, { "action", action }, { "name", name }, { "note", kLoadNote } };
+				return json{ { "queued", true }, { "action", action }, { "name", name }, { "pluginCheck", std::move(pluginCheck) }, { "note", kLoadNote } };
 			}
 			if (action == "save" || action == "load") {
 				const std::string name = a_args.value("name", a_args.value("save", std::string{}));
@@ -685,6 +688,7 @@ namespace dvb
 					throw ToolError(400, std::format("action '{}' requires a 'name'", action));
 				const bool isSave = (action == "save");
 				auto       file = name;
+				json       pluginCheck;
 				if (!isSave) {
 					// Validate the save exists rather than silently queueing a no-op load
 					// (a bare {queued:true} on a bad name is a cold-start trap for agents).
@@ -695,6 +699,7 @@ namespace dvb
 					if (it == saves.end())
 						throw ToolError(404, std::format("save '{}' not found in {} — use action='list' for valid names", name, saveDir.string()));
 					file = it->name;
+					pluginCheck = SavePluginCheck::BeforeLoad(a_args, saveDir, file, ".ess");
 					Recording::NoteLoadEntry(name);  // reproducible entry point for a later recording
 				}
 				if (isSave) {
@@ -706,13 +711,15 @@ namespace dvb
 						auto* m = RE::BGSSaveLoadManager::GetSingleton();
 						if (!m)
 							return;
-						m->Load(file.c_str(), false);  // checkForMods=false skips the mod-mismatch modal
+						m->Load(file.c_str(), false);
 					});
 				}
 				logs::info("devbench: game {} '{}'", action, name);
 				json out{ { "queued", true }, { "action", action }, { "name", name } };
-				if (!isSave)
+				if (!isSave) {
+					out["pluginCheck"] = std::move(pluginCheck);
 					out["note"] = kLoadNote;
+				}
 				return out;
 			}
 			if (action == "delete") {
@@ -3559,8 +3566,7 @@ namespace dvb
 			"the save's own .ess header, same bytes the vanilla Load menu shows, so it works even "
 			"before anything has loaded) plus top-level metaAvailable/metaNote if none parsed; "
 			"'loadLast' loads the most recent save (a settled real-game state — avoids coc's "
-			"heavy new-game init); 'load'/'save' take a 'name' ('load' skips the mod-mismatch "
-			"confirmation modal). 'delete' (param 'name') removes that save through the engine's own "
+			"heavy new-game init); 'load'/'save' take a 'name'. 'delete' (param 'name') removes that save through the engine's own "
 			"Delete (SE/AE only, irreversible) and reports the result. All other actions except 'list' are "
 			"fire-and-forget; watch lifecycle events / "
 			"inspect playerLoaded for completion. 'advanceTime' (param 'hours', non-zero, may be "
@@ -3607,6 +3613,9 @@ namespace dvb
 								{ "requireReached", json{ { "type", "boolean" }, { "description", "setTimeScale: answer 504 when the request has not reached the engine within waitMs, as before waitMs existed (default false: answer with its state)" } } },
 							} },
 		};
+		SavePluginCheck::Describe(game.description, game.inputSchema);
+		game.description +=
+			" Loaded from a running game, a save with missing plugins can drop to the main menu without that prompt.";
 		a_registry.Register(std::move(game), &GameHandler);
 
 		ToolDescriptor actor;

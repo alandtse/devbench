@@ -380,6 +380,11 @@ irm "http://127.0.0.1:8930/api/events?since=0"   # ... lifecycle preLoadGame, th
   `preLoadGame` / `postLoadGame` for a load, `saveGame` for a save, readable over REST at
   `GET /api/events`. `blocked` is true when a `MessageBoxMenu` was open, behind which the engine
   drops both.
+- **`load` and `loadLast` answer with `pluginCheck`**: `{ status, missingCount, missingPlugins }`, the
+  plugins stored in the `.fos` against those the game has loaded. `status` is `clean`, `missing`, or
+  `unknown` (with a `reason`) when the save cannot be read. `requirePlugins:true` refuses the load (409)
+  unless it is `clean`; `list` with `checkPlugins:true` adds it to every save. It predicts only the
+  missing-content prompt.
 - **The console's `load` and `save` come here** (the reply has `redirected: "game"`), and
   must be on their own, not in a `;` line.
 
@@ -389,6 +394,12 @@ profile's 4 saves; `loadLast` from the main menu loaded (`postLoadGame` 170 fram
 case loaded from in game; a name outside the profile answered 404. The same ran on FO4VR
 1.2.72 the same day (profile-local saves, `__MO_Saves`): a main-menu `load`, an in-game `save`,
 the console reroute loading it back, and the 404. Not run on 1.10.163 or 1.10.984.
+
+`pluginCheck` checked live on 2026-12-22 on both games: a save predicted to miss plugins raised the
+missing-content box naming them, and a `clean` one loaded without it. FO4VR 1.2.72 raises that box at
+once. Flat 1.11.240 raises up to three in turn: `$LoadVanillaSaveWithMods` (with mods active, on the
+`clean` save too; the check does not predict it), then an offer to search the Creations menu, where No
+does not cancel the load, then "Continue loading?", where No does.
 
 ## `nodes`, the short version
 

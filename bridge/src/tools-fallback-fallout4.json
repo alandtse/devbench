@@ -460,13 +460,17 @@
     },
     {
       "name": "game",
-      "description": "List, load and save Fallout 4 games. action='list' (default) gives the saves the game sees, newest first: { dir, count, returned, truncated, saves: [{ name, mtimeUnix }] }, with 'filter' (case-insensitive substring) and 'limit'. Under MO2 with profile-local saves these are the profile's saves, not the real My Games folder's. action='load' loads the save 'name' (a name from list, 404 when the game has no such save); action='loadLast' loads the newest. action='save' saves to 'name' (a file stem). Load and save are queued as if typed in the console and finish on a later frame: watch the `lifecycle` events postLoadGame / saveGame. `blocked` is true when a MessageBoxMenu was open, behind which the engine drops them. The `console` tool's load and save commands come here. 'dir' lists another folder.",
+      "description": "List, load and save Fallout 4 games. action='list' (default) gives the saves the game sees, newest first: { dir, count, returned, truncated, saves: [{ name, mtimeUnix }] }, with 'filter' (case-insensitive substring) and 'limit'. Under MO2 with profile-local saves these are the profile's saves, not the real My Games folder's. action='load' loads the save 'name' (a name from list, 404 when the game has no such save); action='loadLast' loads the newest. action='save' saves to 'name' (a file stem). Load and save are queued as if typed in the console and finish on a later frame: watch the `lifecycle` events postLoadGame / saveGame. `blocked` is true when a MessageBoxMenu was open, behind which the engine drops them. The `console` tool's load and save commands come here. 'dir' lists another folder. 'load' and 'loadLast' answer with 'pluginCheck', the plugins stored in the save against those loaded in this game: { status, missingCount, missingPlugins }. status is clean, missing, or unknown (with a 'reason') when the save or the loaded plugins could not be read. 'requirePlugins'=true refuses the load (409, naming the plugins) unless it is clean; 'checkPlugins'=true adds the check to every save 'list' returns. It predicts only the missing-plugin prompt: a clean save can still raise other message boxes.",
       "inputSchema": {
         "properties": {
           "action": {
             "description": "default 'list'",
             "enum": ["list", "load", "loadLast", "save"],
             "type": "string"
+          },
+          "checkPlugins": {
+            "description": "list: add 'pluginCheck' to each returned save (reads part of every file; default false)",
+            "type": "boolean"
           },
           "dir": {
             "description": "list only: a folder to list in place of the game's save folder",
@@ -484,6 +488,10 @@
           "name": {
             "description": "load / save: the save's name (file stem, no .fos)",
             "type": "string"
+          },
+          "requirePlugins": {
+            "description": "load/loadLast: answer 409 and load nothing unless pluginCheck is clean (default false); not with 'dir'",
+            "type": "boolean"
           }
         },
         "type": "object"

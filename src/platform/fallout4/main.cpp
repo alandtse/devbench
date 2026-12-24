@@ -6,6 +6,7 @@
 #include "core/Host.h"
 #include "core/HostApi.h"
 #include "core/KeyboardInput.h"
+#include "core/SavePluginCheck.h"
 #include "core/Server.h"
 #include "core/VRInput.h"
 #include "core/tools/CommonTools.h"
@@ -320,8 +321,10 @@ namespace
 		// The INI settings are read by then. kGameLoaded too, for an F4SE whose
 		// kGameDataReady does not reach us (see the kPostLoad note above).
 		if (g_server && (a_msg->type == F4SE::MessagingInterface::kGameDataReady ||
-							a_msg->type == F4SE::MessagingInterface::kGameLoaded))
+							a_msg->type == F4SE::MessagingInterface::kGameLoaded)) {
 			ApplyAlwaysActive();
+			dvb::SavePluginCheck::OnDataLoaded();
+		}
 
 		// VR input hooks. OpenVR comes up between kPostPostLoad and kGameDataReady, so
 		// both messages find it. Installing here puts devbench on the OpenVR slots before

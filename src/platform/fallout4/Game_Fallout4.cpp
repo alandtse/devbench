@@ -7,6 +7,7 @@
 #include "core/Host.h"
 #include "core/Json.h"
 #include "core/MainThread.h"
+#include "core/SavePluginCheck.h"
 #include "core/ToolRegistry.h"
 
 #include <algorithm>
@@ -162,6 +163,7 @@ namespace dvb
 			json list = json::array();
 			for (const auto& s : saves)
 				list.push_back(json{ { "name", s.name }, { "mtimeUnix", UnixSeconds(s.mtime) } });
+			SavePluginCheck::AddToList(a_args, dir, ".fos", list);
 			return json{
 				{ "dir", PathText(dir) },
 				{ "count", matched },
@@ -186,9 +188,11 @@ namespace dvb
 			} else {
 				name = FindSave(saves, RequireSaveName(a_args, action), dir);
 			}
+			json pluginCheck = SavePluginCheck::BeforeLoad(a_args, dir, name, ".fos");
 			json out = QueueConsoleCommand(std::format("load \"{}\"", name));
 			out["action"] = action;
 			out["name"] = name;
+			out["pluginCheck"] = std::move(pluginCheck);
 			out["note"] = kLoadNote;
 			logs::info("devbench: game {} '{}'", action, name);
 			return out;
@@ -231,6 +235,7 @@ namespace dvb
 								{ "dir", json{ { "type", "string" }, { "description", "list only: a folder to list in place of the game's save folder" } } },
 							} },
 		};
+		SavePluginCheck::Describe(game.description, game.inputSchema);
 		a_registry.Register(std::move(game), [](const json& a_args, const ToolContext&) { return GameSaveHandler(a_args); });
 	}
 }
