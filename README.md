@@ -407,7 +407,7 @@ POST /api/tool/scenario          // MCP: tools/call name=scenario — identical 
 ```
 
 `waitFor` shorthands: lifecycle (`postLoadGame`/`saveGame`/`newGame`/`preLoadGame`/
-`dataLoaded`/`deleteGame`), or `menuClosed`/`menuOpened` with a `name` (e.g. wait for
+`dataLoaded`/`deleteGame`; Skyrim's `postLoadGame` carries `loaded`, false when the load failed), or `menuClosed`/`menuOpened` with a `name` (e.g. wait for
 `LoadingMenu` to close, or dismiss a modal then wait for it gone); the general form is
 `{ "topic": "...", "match": { ... } }`. Add `repeat` (≤1000) to loop the list and
 `continueOnError` to keep going past a failed step.

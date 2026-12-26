@@ -301,7 +301,7 @@ namespace dvb
 		// Appended to load responses: a queued load is async AND may be gated by a
 		// content-mismatch modal, so a bare {queued:true} would mislead a caller.
 		constexpr const char* kLoadNote =
-			"async — watch lifecycle 'postLoadGame' / inspect playerLoaded for completion. "
+			"async — watch lifecycle 'postLoadGame' (its loaded field says whether it worked) / inspect playerLoaded for completion. "
 			"A content-mismatch MessageBoxMenu (Yes/No) may gate it; check `menu` action=list.";
 
 		// game setTimeScale: how long to wait for the engine to actually reach the requested speed
