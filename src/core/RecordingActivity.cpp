@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <format>
 #include <map>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -176,16 +177,22 @@ namespace dvb::Recording
 	{
 		if (!a_events.is_array())
 			return a_events;
-		json out = json::array();
-		bool consoleOpen = false;
+		json          out = json::array();
+		bool          consoleOpen = false;
+		std::set<int> heldInGame;
 		for (const auto& event : a_events) {
 			const std::string kind = event.value("kind", std::string{});
 			if (kind == "menu" && event.value("name", std::string{}) == "Console")
 				consoleOpen = event.value("opening", false);
-			const bool keyboardInput = kind == "input" && event.value("device", std::string{}) == "keyboard";
-			const bool consoleToggle = keyboardInput && event.value("userEvent", std::string{}) == "Console";
-			if (keyboardInput && (consoleOpen || consoleToggle))
+			const bool        keyboardInput = kind == "input" && event.value("device", std::string{}) == "keyboard";
+			const bool        consoleToggle = keyboardInput && event.value("userEvent", std::string{}) == "Console";
+			const std::string state = keyboardInput ? event.value("state", std::string{}) : std::string{};
+			const int         key = keyboardInput ? event.value("idCode", 0) : 0;
+			const bool        gameKeyReleased = state == "up" && heldInGame.erase(key) > 0;
+			if (keyboardInput && (consoleToggle || (consoleOpen && !gameKeyReleased)))
 				continue;
+			if (state == "down")
+				heldInGame.insert(key);
 			out.push_back(event);
 		}
 		return out;

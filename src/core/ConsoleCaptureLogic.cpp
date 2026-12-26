@@ -247,10 +247,11 @@ namespace dvb::ConsoleLogCapture
 
 	std::string WorldLeavingVerb(std::string_view a_command)
 	{
-		// Fallout 4's names and short forms for: load a save, centre on a cell or a
-		// worldspace position (both run a load screen), and quit.
+		// Names and short forms, the same in Skyrim and Fallout 4, for: load a save, centre on a
+		// cell, an exterior or a worldspace position (all run a load screen), and quit.
 		static constexpr std::string_view kVerbs[] = {
-			"load", "loadgame", "coc", "centeroncell", "cow", "centeronworld", "qqq", "quitgame"
+			"load", "loadgame", "coc", "centeroncell", "coe", "centeronexterior", "cow", "centeronworld",
+			"qqq", "quitgame"
 		};
 		const auto first = a_command.find_first_not_of(" \t");
 		if (first == std::string_view::npos)

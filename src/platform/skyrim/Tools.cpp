@@ -18,6 +18,7 @@
 #include "Map.h"
 #include "ModalWatch.h"
 #include "Papyrus.h"
+#include "PausedConsole.h"
 #include "RayCast.h"
 #include "Recording.h"
 #include "ReplayDriver.h"
@@ -210,9 +211,20 @@ namespace dvb
 			if (auto redirected = RedirectConsoleSaveLoad(command, a_ctx))
 				return *std::move(redirected);
 
+			auto* task = SKSE::GetTaskInterface();
+			if (!task)
+				throw ToolError(500, "SKSE TaskInterface unavailable");
+
+			const bool                  opened = !ConsoleLogCapture::WorldLeavingVerb(command).empty() && PausedConsole::Open(command);
+			const SKSE::stl::scope_exit close([opened]() {
+				if (opened)
+					PausedConsole::CloseAfterTravel();
+			});
+
 			// A `coc <cell>` is a reproducible entry point for a later recording — note the
 			// cell so the recording manifest can capture "how to get here". (|0x20 lowercases
 			// ASCII letters for the prefix test without a <cctype> dependency.)
+			std::string cocCell;
 			if (command.size() > 4 && (command[0] | 0x20) == 'c' && (command[1] | 0x20) == 'o' &&
 				(command[2] | 0x20) == 'c' && command[3] == ' ') {
 				std::string cell = command.substr(4);
@@ -220,16 +232,17 @@ namespace dvb
 					cell = cell.substr(nb);
 					if (const auto sp = cell.find(' '); sp != std::string::npos)
 						cell = cell.substr(0, sp);
-					if (!cell.empty())
-						Recording::NoteCocEntry(cell);
+					cocCell = std::move(cell);
 				}
 			}
 
-			auto* task = SKSE::GetTaskInterface();
-			if (!task)
-				throw ToolError(500, "SKSE TaskInterface unavailable");
+			const auto noteEntry = [&cocCell]() {
+				if (!cocCell.empty())
+					Recording::NoteCocEntry(cocCell);
+			};
 
 			if (!capture) {
+				noteEntry();
 				task->AddTask([command = ToGame(command)]() { RE::Console::ExecuteCommand(command.c_str()); });
 				return json{ { "queued", true }, { "command", command }, { "capturing", false } };
 			}
@@ -237,7 +250,8 @@ namespace dvb
 			// own, copied before another capture could start. No snapshot (source "none") = no lines.
 			ConsoleLogCapture::Result r;
 			const bool                completed = ConsoleLogCapture::RunFencedCapture(command, &r, static_cast<std::size_t>(maxLines));
-			json                      out{ { "queued", false }, { "command", command }, { "capturing", true }, { "completed", completed } };
+			noteEntry();  // a refused capture throws, and its command never ran
+			json out{ { "queued", false }, { "command", command }, { "capturing", true }, { "completed", completed } };
 			if (r.source != "none") {
 				out["lines"] = r.lines;
 				out["lossPossible"] = r.lossPossible;
@@ -3539,6 +3553,9 @@ namespace dvb
 			"completed=false meaning the end marker never arrived and `lines` may be incomplete (no "
 			"`lines` when the main thread was too busy to take the output; 'read' has none then either); a capture that never sees its "
 			"begin marker gets 504 and the command is not run. "
+			"`coc`, `cow` and `coe` run inside an open Console menu, which pauses the game as for a typed one; one this call "
+			"opened is hidden again after the jump, one that was open is left alone. When it cannot be opened the call fails and its message says the "
+			"command was not run. "
 			"`save <name>`/`load <name>` are rerouted to the `game` tool's save/load "
 			"path and return { redirected:'game' } — saves use SKSE's queued request "
 			"to avoid synchronous save deadlocks (SkyrimVM::Freeze vs blocked main loop).";

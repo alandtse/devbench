@@ -326,6 +326,23 @@ TEST_CASE("console typing collapses to the captured console command")
 	CHECK(collapsed.back()["idCode"] == 17);
 }
 
+TEST_CASE("a key held into the console keeps its release, a key pressed in it leaves nothing")
+{
+	const json held = Button(10, 1, "keyboard", "down", 17);
+	const json released = Button(40, 5, "keyboard", "up", 17);
+	const json collapsed = CollapseConsoleTyping(json::array({
+		held,
+		ConsoleMenu(20, 2, true),
+		Button(30, 3, "keyboard", "down", 20),
+		Button(35, 4, "keyboard", "up", 20),
+		released,
+		Button(45, 6, "keyboard", "down", 17),
+		Button(50, 7, "keyboard", "up", 17),
+		ConsoleMenu(60, 8, false),
+	}));
+	CHECK(collapsed == json::array({ held, ConsoleMenu(20, 2, true), released, ConsoleMenu(60, 8, false) }));
+}
+
 TEST_CASE("unclosed console window drops typing through the end of the capture")
 {
 	const json events = json::array({
