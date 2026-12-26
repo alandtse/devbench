@@ -365,6 +365,13 @@ namespace dvb
 		bool SleepGameMs(int a_gameMs) { return GameClock::SleepMs(a_gameMs); }
 	}
 
+	std::future<json> QueueAtInputPoll(std::function<json()> a_fn)
+	{
+		if (!kbhost::Ready())
+			throw ToolError(503, kbhost::NotReadyReason());
+		return RunAtInputPoll(std::move(a_fn));
+	}
+
 	void MarkKeyboardInputReady()
 	{
 		if (g_inputReady.load(std::memory_order_relaxed))
