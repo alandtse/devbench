@@ -206,7 +206,7 @@ namespace
 			}
 
 			// Publish lifecycle events (dataLoaded and later load/save/new-game).
-			dvb::OnSKSEMessage(a_msg->type);
+			dvb::OnSKSEMessage(a_msg->type, a_msg->data);
 			// Remember the save the player loaded or just wrote, so a recording started
 			// afterward can stamp a reproducible entry point — even when the user loaded via
 			// the in-game menu (devbench didn't broker it). kPreLoadGame / kSaveGame carry the

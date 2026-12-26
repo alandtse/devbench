@@ -10,6 +10,7 @@
 #include <format>
 #include <mutex>
 #include <unordered_set>
+#include <utility>
 
 namespace dvb
 {
@@ -123,7 +124,7 @@ namespace dvb
 			holder->AddEventSink<RE::TESCellFullyLoadedEvent>(&g_cellSink);
 	}
 
-	void OnSKSEMessage(std::uint32_t a_type)
+	void OnSKSEMessage(std::uint32_t a_type, const void* a_data)
 	{
 		if (!g_bus)
 			return;
@@ -150,7 +151,11 @@ namespace dvb
 		default:
 			return;
 		}
-		g_bus->Publish("lifecycle", json{ { "event", event } });
+		json data{ { "event", event } };
+		// SKSE sends this once a load attempt is over, whether or not it worked: the data pointer itself is the answer.
+		if (a_type == SKSE::MessagingInterface::kPostLoadGame)
+			data["loaded"] = a_data != nullptr;
+		g_bus->Publish("lifecycle", std::move(data));
 		Recording::NoteLifecycleEvent(event);
 	}
 

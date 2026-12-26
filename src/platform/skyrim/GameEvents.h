@@ -23,5 +23,5 @@ namespace dvb
 	/// Forward an SKSE MessagingInterface message type; publishes a "lifecycle" event
 	/// (dataLoaded / newGame / preLoadGame / postLoadGame / saveGame / deleteGame).
 	/// No-op until InstallGameEvents has run.
-	void OnSKSEMessage(std::uint32_t a_type);
+	void OnSKSEMessage(std::uint32_t a_type, const void* a_data);
 }
