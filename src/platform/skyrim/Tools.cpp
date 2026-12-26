@@ -4054,7 +4054,7 @@ namespace dvb
 			"wait on it after EquipSpell + DrawWeapon "
 			"before a capture). "
 			"PREFER waitFor over a fixed wait — e.g. wait for postLoadGame to know a load truly "
-			"finished. Optional: repeat (≤1000), continueOnError, async. By default action='run' "
+			"finished (its data says `loaded`: false when the load failed). Optional: repeat (≤1000), continueOnError, async. By default action='run' "
 			"BLOCKS the request for the run's duration and returns the transcript directly — the "
 			"primary use is asserting against that return value in the same call. Pass async=true "
 			"to instead get {queued:true, runId, steps} immediately and poll "
