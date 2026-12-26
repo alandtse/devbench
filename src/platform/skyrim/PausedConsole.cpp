@@ -7,9 +7,11 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <format>
 #include <optional>
 #include <string_view>
+#include <system_error>
 #include <thread>
 
 namespace dvb::PausedConsole
@@ -23,8 +25,18 @@ namespace dvb::PausedConsole
 		constexpr auto kJumpBeforeTimeout = std::chrono::seconds(30);
 		constexpr auto kLookInterval = std::chrono::milliseconds(20);
 		constexpr int  kSteadyLooks = 5;
+		constexpr int  kClosedLooks = 2;  // the first is answered behind the hide, the second a frame later, when the menus have taken it
 
-		std::atomic<bool> g_closing{ false };
+		enum class Stage
+		{
+			kFree,
+			kOpening,
+			kTraveling,
+			kDropped,
+		};
+
+		// The one jump that holds the Console, from before it opens until it is seen closed.
+		std::atomic<Stage> g_stage{ Stage::kFree };
 
 		bool IsOpen(std::string_view a_menu)
 		{
@@ -59,12 +71,12 @@ namespace dvb::PausedConsole
 					const auto* player = RE::PlayerCharacter::GetSingleton();
 					return player && player->Get3D();
 				}).get<bool>();
-			} catch (const ToolError&) {
+			} catch (const std::exception&) {
 				return std::nullopt;
 			}
 		}
 
-		void HideAfterTravel()
+		void WaitForArrival()
 		{
 			auto deadline = Clock::now() + kArrivalTimeout;
 			for (int steady = 0; steady < kSteadyLooks && Clock::now() < deadline && !IsOpen(RE::LoadingMenu::MENU_NAME);) {
@@ -74,29 +86,53 @@ namespace dvb::PausedConsole
 				steady = has3D.value_or(false) ? steady + 1 : 0;
 				std::this_thread::sleep_for(kLookInterval);
 			}
+		}
+
+		void HoldConsole()
+		{
+			while (g_stage.load() == Stage::kOpening)
+				std::this_thread::sleep_for(kLookInterval);
+			if (g_stage.load() == Stage::kTraveling)
+				WaitForArrival();
 			Send(RE::UI_MESSAGE_TYPE::kHide);
-			WaitFor(kMenuTimeout, []() { return !IsOpen(RE::Console::MENU_NAME); });
-			g_closing.store(false);
+			for (int closed = 0; closed < kClosedLooks;) {
+				closed = PlayerHas3D().has_value() && !IsOpen(RE::Console::MENU_NAME) ? closed + 1 : 0;
+				std::this_thread::sleep_for(kLookInterval);
+			}
+			g_stage.store(Stage::kFree);
+		}
+
+		bool Take()
+		{
+			auto free = Stage::kFree;
+			return g_stage.compare_exchange_strong(free, Stage::kOpening);
 		}
 	}
 
 	bool Open(const std::string& a_command)
 	{
-		// The jump before this one still holds the menu, and is about to hide it.
-		WaitFor(kJumpBeforeTimeout, []() { return !g_closing.load(); });
-		if (IsOpen(RE::Console::MENU_NAME))
+		if (!WaitFor(kJumpBeforeTimeout, Take))
+			throw ToolError(504, std::format("the jump before this one has not ended within 30 s, so '{}' was not run", a_command));
+		if (IsOpen(RE::Console::MENU_NAME)) {
+			g_stage.store(Stage::kFree);
 			return false;
+		}
+		try {
+			std::thread(&HoldConsole).detach();
+		} catch (const std::system_error& e) {
+			g_stage.store(Stage::kFree);
+			throw ToolError(500, std::format("no thread to close the Console menu again ({}), so '{}' was not run", e.what(), a_command));
+		}
 		Send(RE::UI_MESSAGE_TYPE::kShow);
 		if (!WaitFor(kMenuTimeout, []() { return IsOpen(RE::Console::MENU_NAME); })) {
-			Send(RE::UI_MESSAGE_TYPE::kHide);
+			g_stage.store(Stage::kDropped);
 			throw ToolError(504, std::format("the Console menu did not open within 2 s, so '{}' was not run", a_command));
 		}
 		return true;
 	}
 
-	void CloseAfterTravel()
+	void CloseAfterTravel() noexcept
 	{
-		g_closing.store(true);
-		std::thread(&HideAfterTravel).detach();
+		g_stage.store(Stage::kTraveling);
 	}
 }
