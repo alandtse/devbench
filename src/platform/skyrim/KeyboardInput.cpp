@@ -2,6 +2,7 @@
 
 #include "GameClock.h"
 #include "MouseInput.h"
+#include "OverlayInput.h"
 #include "ReachControl.h"
 #include "core/EventBus.h"
 #include "core/GameState.h"
@@ -97,6 +98,14 @@ namespace dvb
 		std::mutex                                           g_inputTasksMutex;
 		std::vector<std::shared_ptr<MainThread::QueuedTask>> g_inputTasks;
 
+		void PublishHeldKeys()
+		{
+			std::vector<std::uint16_t> codes;
+			for (const auto& key : g_repeatingKeys)
+				codes.push_back(key.scancode);
+			OverlayInput::SetHeldKeys(codes);
+		}
+
 		std::future<json> RunAtInputPoll(std::function<json()> a_fn)
 		{
 			const auto deadline = steady_clock::now() + seconds(5);
@@ -131,6 +140,7 @@ namespace dvb
 				task->Run();
 			const auto cutoff = g_repeatCutoff.load(std::memory_order_acquire);
 			std::erase_if(g_repeatingKeys, [=](const auto& key) { return key.generation <= cutoff; });
+			PublishHeldKeys();
 			if (g_repeatingKeys.empty()) {
 				DisengageForHold();
 				return;
@@ -176,7 +186,7 @@ namespace dvb
 					{ "contract", keyboard::Contract() },
 					{ "capabilities", json{
 										  { "keyboard", keyboard::Capabilities() },
-										  { "mouse", json{ { "actions", json::array({ "move", "down", "up", "tap", "click", "status" }) }, { "buttons", json::array({ "left", "right", "middle" }) }, { "coordinates", "game-window client pixels" } } },
+										  { "mouse", json{ { "actions", json::array({ "move", "down", "up", "tap", "click", "status" }) }, { "buttons", json::array({ "left", "right", "middle" }) }, { "coordinates", "game-window client pixels" }, { "overlay", true } } },
 										  { "vrTrackedSet", VRInputCapabilities() },
 									  } },
 				};
@@ -205,6 +215,8 @@ namespace dvb
 				result["device"] = "mouse";
 				return result;
 			}
+			if (action == "releaseAll")
+				OverlayInput::ReleasePointer();
 			if (device != "keyboard")
 				throw ToolError(400, "input contract v2 supports device='keyboard', 'mouse' or 'vrTrackedSet'");
 			return keyboard::Handle(a_args, a_ctx);
@@ -268,7 +280,9 @@ namespace dvb
 			"the sequence. capabilities.vrTrackedSet.pressButtons lists the names. "
 			"device='mouse': 'move' (x, y in game-window client pixels) sets the engine's menu cursor "
 			"and, with focusWindow=true, brings the game window to the foreground and sets the OS cursor so overlays that read it "
-			"(ImGui) see the pointer; 'down'/'up'/'tap'/'click' (button left|right|middle, default left) press through the same "
+			"(ImGui) see the pointer; overlay=true instead answers the overlays of SKSE plugins with that point for maxHoldMs (default 5000, "
+			"again on each move, released by releaseAll or a load), and the user's pointer and window order stay; keys and buttons held "
+			"here read as down to those overlays too; 'down'/'up'/'tap'/'click' (button left|right|middle, default left) press through the same "
 			"engine input queue as the keyboard; 'status' reports the cursors and window focus. "
 			"device='vrTrackedSet' action='reach' places one or both hands next to nodes of the player: "
 			"it calibrates how a tracking-space move shows up in the world, injects the tracked set, re-reads the hand and "
@@ -289,10 +303,11 @@ namespace dvb
 								{ "y", json{ { "type", "number" }, { "description", "mouse move: client-pixel y" } } },
 								{ "button", json{ { "type", "string" }, { "enum", json::array({ "left", "right", "middle" }) }, { "description", "mouse down/up/tap/click: button (default left)" } } },
 								{ "focusWindow", json{ { "type", "boolean" }, { "description", "mouse move: bring the game window to the foreground and set the OS cursor too (default false)" } } },
+								{ "overlay", json{ { "type", "boolean" }, { "description", "mouse move: let plugin overlays (ImGui menus) see the pointer there for maxHoldMs without touching the real one (default false)" } } },
 								{ "key", json{ { "oneOf", json::array({ json{ { "type", "string" } }, json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 258 } } }) }, { "description", "down/up/tap: documented key name, raw DirectInput scancode (1-255), or mouse button code (256-258 = mouseLeft / mouseRight / mouseMiddle)" } } },
 								{ "owner", json{ { "type", "string" }, { "minLength", 1 }, { "maxLength", 128 }, { "description", "stable task/session owner; defaults to MCP session id or rest:anonymous" } } },
 								{ "durationMs", json{ { "type", "integer" }, { "minimum", 10 }, { "maximum", 10000 }, { "description", "keyboard: tap duration (default 50, max 5000); sequence tap/wait event duration. vrTrackedSet press: how long the buttons / stick stay held (default 100)" } } },
-								{ "maxHoldMs", json{ { "type", "integer" }, { "minimum", 100 }, { "maximum", keyboard::kMaximumMaxHoldMs }, { "description", "down safety lease (default 5000); automatic up at expiry" } } },
+								{ "maxHoldMs", json{ { "type", "integer" }, { "minimum", 100 }, { "maximum", keyboard::kMaximumMaxHoldMs }, { "description", "down safety lease (default 5000); automatic up at expiry. mouse move with overlay: how long overlays see that pointer" } } },
 								{ "force", json{ { "type", "boolean" }, { "description", "internal cleanup only; external true is rejected" } } },
 								{ "all", json{ { "type", "boolean" }, { "description", "internal cleanup only; external true is rejected" } } },
 								{ "events", json{ { "type", "array" }, { "minItems", 1 }, { "maxItems", keyboard::kMaximumSequenceEvents }, { "description", "sequence: balanced [{action:tap|down|up|wait,key?,durationMs?,afterMs?}]" }, { "items", json{ { "type", "object" } } } } },
@@ -336,6 +351,8 @@ namespace dvb
 		 */
 		std::future<json> QueueButton(const KeyboardLease& a_lease, bool a_down, float a_heldSecs)
 		{
+			if (a_down)
+				OverlayInput::Attach();
 			return RunAtInputPoll([=]() -> json {
 				if (a_down && a_lease.generation <= g_repeatCutoff.load(std::memory_order_acquire))
 					throw ToolError(503, "keyboard press cancelled by game load");
@@ -391,6 +408,7 @@ namespace dvb
 		if (!g_inputReady.load(std::memory_order_relaxed))
 			return;
 		(void)a_reason;
+		OverlayInput::ReleasePointer();
 		keyboard::ReleaseForLifecycle();
 	}
 }
