@@ -18,6 +18,7 @@
 #include "Map.h"
 #include "ModalWatch.h"
 #include "Papyrus.h"
+#include "PausedConsole.h"
 #include "RayCast.h"
 #include "Recording.h"
 #include "ReplayDriver.h"
@@ -229,15 +230,23 @@ namespace dvb
 			if (!task)
 				throw ToolError(500, "SKSE TaskInterface unavailable");
 
+			const bool opened = !ConsoleLogCapture::WorldLeavingVerb(command).empty() && PausedConsole::Open(command);
+
 			if (!capture) {
 				task->AddTask([command = ToGame(command)]() { RE::Console::ExecuteCommand(command.c_str()); });
+				if (opened)
+					PausedConsole::CloseAfterTravel();
 				return json{ { "queued", true }, { "command", command }, { "capturing", false } };
 			}
 			// The output comes back with the exec, saving the 'read' round trip; it is this capture's
 			// own, copied before another capture could start. No snapshot (source "none") = no lines.
-			ConsoleLogCapture::Result r;
-			const bool                completed = ConsoleLogCapture::RunFencedCapture(command, &r, static_cast<std::size_t>(maxLines));
-			json                      out{ { "queued", false }, { "command", command }, { "capturing", true }, { "completed", completed } };
+			ConsoleLogCapture::Result   r;
+			const SKSE::stl::scope_exit close([opened]() {
+				if (opened)
+					PausedConsole::CloseAfterTravel();
+			});
+			const bool                  completed = ConsoleLogCapture::RunFencedCapture(command, &r, static_cast<std::size_t>(maxLines));
+			json                        out{ { "queued", false }, { "command", command }, { "capturing", true }, { "completed", completed } };
 			if (r.source != "none") {
 				out["lines"] = r.lines;
 				out["lossPossible"] = r.lossPossible;
@@ -3539,6 +3548,8 @@ namespace dvb
 			"completed=false meaning the end marker never arrived and `lines` may be incomplete (no "
 			"`lines` when the main thread was too busy to take the output; 'read' has none then either); a capture that never sees its "
 			"begin marker gets 504 and the command is not run. "
+			"`coc`, `cow` and `coe` run inside an open Console menu, which pauses the game as for a typed one; it is hidden again "
+			"after the jump (504 = it did not open and nothing ran). "
 			"`save <name>`/`load <name>` are rerouted to the `game` tool's save/load "
 			"path and return { redirected:'game' } — saves use SKSE's queued request "
 			"to avoid synchronous save deadlocks (SkyrimVM::Freeze vs blocked main loop).";

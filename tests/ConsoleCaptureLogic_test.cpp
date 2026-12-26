@@ -602,6 +602,8 @@ TEST_CASE("commands that leave the world are recognised by their verb, any case"
 	CHECK(WorldLeavingVerb("  LOAD  \"my save\"") == "load");
 	CHECK(WorldLeavingVerb("coc QASmoke") == "coc");
 	CHECK(WorldLeavingVerb("CenterOnCell QASmoke") == "centeroncell");
+	CHECK(WorldLeavingVerb("COE 5 -3") == "coe");
+	CHECK(WorldLeavingVerb("CenterOnExterior 5 -3") == "centeronexterior");
 	CHECK(WorldLeavingVerb("cow Commonwealth 0 0") == "cow");
 	CHECK(WorldLeavingVerb("CenterOnWorld Commonwealth 0 0") == "centeronworld");
 	CHECK(WorldLeavingVerb("qqq") == "qqq");
