@@ -18,7 +18,8 @@ namespace dvb::Recording
 	bool IsKeyEventFor(const json& a_event, const std::vector<int>& a_keys);
 
 	// Drops the keystrokes that only exist to operate the console (its toggle key and everything
-	// typed while it is open); the resulting command is already captured as a console event.
+	// typed while it is open); the resulting command is already captured as a console event. The
+	// release of a key pressed before the console opened stays, or a replay holds it to the end.
 	json CollapseConsoleTyping(const json& a_events);
 
 	// Convert the synchronized OpenVR tracking stream plus legacy normalized controller events

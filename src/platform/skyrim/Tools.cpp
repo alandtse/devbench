@@ -224,6 +224,7 @@ namespace dvb
 			// A `coc <cell>` is a reproducible entry point for a later recording — note the
 			// cell so the recording manifest can capture "how to get here". (|0x20 lowercases
 			// ASCII letters for the prefix test without a <cctype> dependency.)
+			std::string cocCell;
 			if (command.size() > 4 && (command[0] | 0x20) == 'c' && (command[1] | 0x20) == 'o' &&
 				(command[2] | 0x20) == 'c' && command[3] == ' ') {
 				std::string cell = command.substr(4);
@@ -231,12 +232,17 @@ namespace dvb
 					cell = cell.substr(nb);
 					if (const auto sp = cell.find(' '); sp != std::string::npos)
 						cell = cell.substr(0, sp);
-					if (!cell.empty())
-						Recording::NoteCocEntry(cell);
+					cocCell = std::move(cell);
 				}
 			}
 
+			const auto noteEntry = [&cocCell]() {
+				if (!cocCell.empty())
+					Recording::NoteCocEntry(cocCell);
+			};
+
 			if (!capture) {
+				noteEntry();
 				task->AddTask([command = ToGame(command)]() { RE::Console::ExecuteCommand(command.c_str()); });
 				return json{ { "queued", true }, { "command", command }, { "capturing", false } };
 			}
@@ -244,7 +250,8 @@ namespace dvb
 			// own, copied before another capture could start. No snapshot (source "none") = no lines.
 			ConsoleLogCapture::Result r;
 			const bool                completed = ConsoleLogCapture::RunFencedCapture(command, &r, static_cast<std::size_t>(maxLines));
-			json                      out{ { "queued", false }, { "command", command }, { "capturing", true }, { "completed", completed } };
+			noteEntry();  // a refused capture throws, and its command never ran
+			json out{ { "queued", false }, { "command", command }, { "capturing", true }, { "completed", completed } };
 			if (r.source != "none") {
 				out["lines"] = r.lines;
 				out["lossPossible"] = r.lossPossible;

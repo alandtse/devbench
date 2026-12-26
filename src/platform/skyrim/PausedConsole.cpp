@@ -25,7 +25,7 @@ namespace dvb::PausedConsole
 		constexpr auto kJumpBeforeTimeout = std::chrono::seconds(30);
 		constexpr auto kLookInterval = std::chrono::milliseconds(20);
 		constexpr int  kSteadyLooks = 5;
-		constexpr int  kClosedLooks = 2;  // the first is answered behind the hide, the second a frame later, when the menus have taken it
+		constexpr int  kHideLooks = 2;  // the first is answered behind the hide, the second a frame later, when the menus have taken it
 
 		enum class Stage
 		{
@@ -92,11 +92,18 @@ namespace dvb::PausedConsole
 		{
 			while (g_stage.load() == Stage::kOpening)
 				std::this_thread::sleep_for(kLookInterval);
-			if (g_stage.load() == Stage::kTraveling)
+			const bool opened = g_stage.load() == Stage::kTraveling;
+			if (opened)
 				WaitForArrival();
 			Send(RE::UI_MESSAGE_TYPE::kHide);
-			for (int closed = 0; closed < kClosedLooks;) {
-				closed = PlayerHas3D().has_value() && !IsOpen(RE::Console::MENU_NAME) ? closed + 1 : 0;
+			// Closed once is enough, whoever opens it again after that. A menu not seen open yet also looks closed while its
+			// kShow is still queued, so that one counts only behind the hide.
+			bool closed = false;
+			for (int looks = 0; looks < kHideLooks || !closed;) {
+				if (PlayerHas3D().has_value())
+					++looks;
+				if (opened || looks >= kHideLooks)
+					closed = closed || !IsOpen(RE::Console::MENU_NAME);
 				std::this_thread::sleep_for(kLookInterval);
 			}
 			g_stage.store(Stage::kFree);
