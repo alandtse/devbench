@@ -1,9 +1,14 @@
 #include "MouseInput.h"
 
-#include "core/MainThread.h"
+#include "GameEvents.h"
+#include "KeyboardInput.h"
 #include "core/ToolRegistry.h"
 
+#include <RE/B/BSInputEventQueue.h>
+
+#include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace dvb
 {
@@ -102,15 +107,19 @@ namespace dvb
 		if (x >= client.right || y >= client.bottom)
 			throw ToolError(400, std::format("({}, {}) is outside the {}x{} client area", x, y, client.right, client.bottom));
 
-		// The engine's own menu cursor (Scaleform menus) is set on the main thread, scaled from client pixels.
-		MainThread::RunAndWait([x, y, client]() -> json {
+		// The engine's own menu cursor (Scaleform menus), scaled from client pixels. A menu takes the position over only
+		// with a mouse move event of the same poll; until then it keeps its hover on the item the pointer left.
+		QueueAtInputPoll([x, y, client]() -> json {
 			if (auto* cursor = RE::MenuCursor::GetSingleton()) {
 				auto& data = cursor->GetRuntimeData();
 				data.cursorPosX = static_cast<float>(x * data.screenWidthX / client.right);
 				data.cursorPosY = static_cast<float>(y * data.screenWidthY / client.bottom);
 			}
+			auto* queue = RE::BSInputEventQueue::GetSingleton();
+			if (queue && std::ranges::contains(GetOpenMenus(), std::string_view(RE::CursorMenu::MENU_NAME)))
+				queue->AddMouseMoveEvent(0, 0, RE::UserEvents::GetSingleton()->cursor);
 			return json::object();
-		});
+		}).get();
 
 		// Overlays that read the OS cursor (ImGui) only look at it while the game window is the foreground window.
 		bool osCursorSet = false;
