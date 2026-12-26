@@ -45,6 +45,11 @@ namespace dvb
 	// VK_LSHIFT), or nullopt for a scan code the catalog does not name. Fallout 4's keyboard device reports virtual
 	// keys where Skyrim's reports scan codes.
 	std::optional<std::uint8_t> VirtualKeyOf(std::uint16_t a_scancode);
+
+	// Every virtual key that reads as down while a key code is held, as Windows answers GetAsyncKeyState: a left or right
+	// modifier also answers for the plain one (leftShift for VK_SHIFT). Mouse buttons included; empty for an unnamed code.
+	std::vector<std::uint8_t> VirtualKeysAnswering(std::uint16_t a_code);
+
 	// "directInputScanCode" or "mouseButton".
 	const char* CodeDomainOf(std::uint16_t a_code);
 	const char* EngineDeviceName(EngineDevice a_device);
