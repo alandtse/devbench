@@ -1,5 +1,6 @@
 #include "core/ConsoleCaptureLogic.h"
 
+#include <algorithm>
 #include <cctype>
 #include <format>
 
@@ -245,14 +246,15 @@ namespace dvb::ConsoleLogCapture
 		return out;
 	}
 
+	namespace
+	{
+		// Names and short forms, the same in Skyrim and Fallout 4.
+		constexpr std::string_view kCellJumpVerbs[] = { "coc", "centeroncell", "coe", "centeronexterior", "cow", "centeronworld" };
+		constexpr std::string_view kLoadOrQuitVerbs[] = { "load", "loadgame", "qqq", "quitgame" };
+	}
+
 	std::string WorldLeavingVerb(std::string_view a_command)
 	{
-		// Names and short forms, the same in Skyrim and Fallout 4, for: load a save, centre on a
-		// cell, an exterior or a worldspace position (all run a load screen), and quit.
-		static constexpr std::string_view kVerbs[] = {
-			"load", "loadgame", "coc", "centeroncell", "coe", "centeronexterior", "cow", "centeronworld",
-			"qqq", "quitgame"
-		};
 		const auto first = a_command.find_first_not_of(" \t");
 		if (first == std::string_view::npos)
 			return {};
@@ -260,11 +262,14 @@ namespace dvb::ConsoleLogCapture
 		std::string verb(a_command.substr(first, end == std::string_view::npos ? std::string_view::npos : end - first));
 		for (auto& c : verb)
 			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-		for (const auto v : kVerbs) {
-			if (verb == v)
-				return verb;
-		}
+		if (std::ranges::contains(kCellJumpVerbs, verb) || std::ranges::contains(kLoadOrQuitVerbs, verb))
+			return verb;
 		return {};
+	}
+
+	bool IsCellJump(std::string_view a_command)
+	{
+		return std::ranges::contains(kCellJumpVerbs, WorldLeavingVerb(a_command));
 	}
 
 	std::optional<SaveLoadCommand> ParseSaveLoadCommand(std::string_view a_command)

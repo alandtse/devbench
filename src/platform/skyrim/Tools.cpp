@@ -215,7 +215,7 @@ namespace dvb
 			if (!task)
 				throw ToolError(500, "SKSE TaskInterface unavailable");
 
-			const bool                  opened = !ConsoleLogCapture::WorldLeavingVerb(command).empty() && PausedConsole::Open(command);
+			const bool                  opened = ConsoleLogCapture::IsCellJump(command) && PausedConsole::Open(command);
 			const SKSE::stl::scope_exit close([opened]() {
 				if (opened)
 					PausedConsole::CloseAfterTravel();
