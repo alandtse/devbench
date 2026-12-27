@@ -920,7 +920,7 @@ namespace dvb
 				"output (queued=true). `load <name>` and `save <name>` go to the `game` tool "
 				"(redirected='game'), which first checks the save exists as the game sees it; run them on their "
 				"own, not in a ';' line. A line with a command that leaves the current world ("
-				"coc/CenterOnCell, cow/CenterOnWorld, qqq/QuitGame) is always queued that way, even with "
+				"coc/CenterOnCell, coe/CenterOnExterior, cow/CenterOnWorld, qqq/QuitGame) is always queued that way, even with "
 				"capture=true, and the note says so: run inline, an in-game load can hang the game for "
 				"good. Wait for the load yourself afterwards. `blocked` is true if a "
 				"modal (MessageBoxMenu) was open at submission time — many state-machine commands (coc, "
