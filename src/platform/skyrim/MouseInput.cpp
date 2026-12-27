@@ -1,12 +1,19 @@
 #include "MouseInput.h"
 
+#include "GameEvents.h"
+#include "KeyboardInput.h"
 #include "OverlayInput.h"
+#include "core/KeyboardHost.h"
 #include "core/KeyboardInput.h"
 #include "core/MainThread.h"
 #include "core/ToolRegistry.h"
 #include "core/VRInputState.h"
 
+#include <RE/B/BSInputEventQueue.h>
+
+#include <algorithm>
 #include <cmath>
+#include <string_view>
 #include <stdexcept>
 
 namespace dvb
@@ -69,6 +76,15 @@ namespace dvb
 			return value;
 		}
 
+		void PlaceMenuCursor(double a_x, double a_y, const RECT& a_client)
+		{
+			if (auto* cursor = RE::MenuCursor::GetSingleton()) {
+				auto& data = cursor->GetRuntimeData();
+				data.cursorPosX = static_cast<float>(a_x * data.screenWidthX / a_client.right);
+				data.cursorPosY = static_cast<float>(a_y * data.screenWidthY / a_client.bottom);
+			}
+		}
+
 		json CursorState(HWND a_hwnd)
 		{
 			RECT rc{};
@@ -114,15 +130,23 @@ namespace dvb
 		if (x >= client.right || y >= client.bottom)
 			throw ToolError(400, std::format("({}, {}) is outside the {}x{} client area", x, y, client.right, client.bottom));
 
-		// The engine's own menu cursor (Scaleform menus) is set on the main thread, scaled from client pixels.
-		MainThread::RunAndWait([x, y, client]() -> json {
-			if (auto* cursor = RE::MenuCursor::GetSingleton()) {
-				auto& data = cursor->GetRuntimeData();
-				data.cursorPosX = static_cast<float>(x * data.screenWidthX / client.right);
-				data.cursorPosY = static_cast<float>(y * data.screenWidthY / client.bottom);
-			}
-			return json::object();
-		});
+		// The engine's own menu cursor (Scaleform menus), scaled from client pixels. A menu takes the position over only
+		// with a mouse move event of the same poll; until then it keeps its hover on the item the pointer left.
+		// Without the poll hook the position still moves, only the hover waits.
+		if (kbhost::Ready()) {
+			QueueAtInputPoll([x, y, client]() -> json {
+				PlaceMenuCursor(x, y, client);
+				auto* queue = RE::BSInputEventQueue::GetSingleton();
+				if (queue && std::ranges::contains(GetOpenMenus(), std::string_view(RE::CursorMenu::MENU_NAME)))
+					queue->AddMouseMoveEvent(0, 0, RE::UserEvents::GetSingleton()->cursor);
+				return json::object();
+			}).get();
+		} else {
+			MainThread::RunAndWait([x, y, client]() -> json {
+				PlaceMenuCursor(x, y, client);
+				return json::object();
+			});
+		}
 
 		if (overlay) {
 			POINT point{ static_cast<LONG>(x), static_cast<LONG>(y) };
