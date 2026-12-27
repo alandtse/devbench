@@ -301,7 +301,7 @@ namespace dvb
 		// Appended to load responses: a queued load is async AND may be gated by a
 		// content-mismatch modal, so a bare {queued:true} would mislead a caller.
 		constexpr const char* kLoadNote =
-			"async — watch lifecycle 'postLoadGame' / inspect playerLoaded for completion. "
+			"async — watch lifecycle 'postLoadGame' (its loaded field says whether it worked) / inspect playerLoaded for completion. "
 			"A content-mismatch MessageBoxMenu (Yes/No) may gate it; check `menu` action=list.";
 
 		// game setTimeScale: how long to wait for the engine to actually reach the requested speed
@@ -4054,7 +4054,7 @@ namespace dvb
 			"wait on it after EquipSpell + DrawWeapon "
 			"before a capture). "
 			"PREFER waitFor over a fixed wait — e.g. wait for postLoadGame to know a load truly "
-			"finished. Optional: repeat (≤1000), continueOnError, async. By default action='run' "
+			"finished (its data says `loaded`: false when the load failed). Optional: repeat (≤1000), continueOnError, async. By default action='run' "
 			"BLOCKS the request for the run's duration and returns the transcript directly — the "
 			"primary use is asserting against that return value in the same call. Pass async=true "
 			"to instead get {queued:true, runId, steps} immediately and poll "
