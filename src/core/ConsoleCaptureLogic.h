@@ -101,6 +101,9 @@ namespace dvb::ConsoleLogCapture
 	/// The verb is the command's first token, compared without regard to case.
 	std::string WorldLeavingVerb(std::string_view a_command);
 
+	/// Whether WorldLeavingVerb's command moves the player to another cell, rather than loading a save or quitting.
+	bool IsCellJump(std::string_view a_command);
+
 	/// A Fallout 4 console `load` or `save` command.
 	struct SaveLoadCommand
 	{

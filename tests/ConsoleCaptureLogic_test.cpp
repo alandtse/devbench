@@ -602,10 +602,29 @@ TEST_CASE("commands that leave the world are recognised by their verb, any case"
 	CHECK(WorldLeavingVerb("  LOAD  \"my save\"") == "load");
 	CHECK(WorldLeavingVerb("coc QASmoke") == "coc");
 	CHECK(WorldLeavingVerb("CenterOnCell QASmoke") == "centeroncell");
+	CHECK(WorldLeavingVerb("COE 5 -3") == "coe");
+	CHECK(WorldLeavingVerb("CenterOnExterior 5 -3") == "centeronexterior");
 	CHECK(WorldLeavingVerb("cow Commonwealth 0 0") == "cow");
 	CHECK(WorldLeavingVerb("CenterOnWorld Commonwealth 0 0") == "centeronworld");
 	CHECK(WorldLeavingVerb("qqq") == "qqq");
 	CHECK(WorldLeavingVerb("QuitGame") == "quitgame");
+}
+
+TEST_CASE("a cell jump is told apart from a load and a quit")
+{
+	using dvb::ConsoleLogCapture::IsCellJump;
+	CHECK(IsCellJump("coc QASmoke"));
+	CHECK(IsCellJump("  CenterOnCell QASmoke"));
+	CHECK(IsCellJump("COE 5 -3"));
+	CHECK(IsCellJump("CenterOnExterior 5 -3"));
+	CHECK(IsCellJump("cow Tamriel 0 0"));
+	CHECK(IsCellJump("CenterOnWorld Tamriel 0 0"));
+	CHECK(!IsCellJump("qqq"));
+	CHECK(!IsCellJump("QuitGame"));
+	CHECK(!IsCellJump("load quick"));
+	CHECK(!IsCellJump("loadgame quick"));
+	CHECK(!IsCellJump("cocktail"));
+	CHECK(!IsCellJump(""));
 }
 
 TEST_CASE("a console load or save is parsed into its verb and unquoted name")
