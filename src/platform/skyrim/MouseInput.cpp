@@ -13,8 +13,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <string_view>
 #include <stdexcept>
+#include <string_view>
 
 namespace dvb
 {
