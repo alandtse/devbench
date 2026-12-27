@@ -165,6 +165,19 @@ TEST_CASE("catalog keys map to the US-layout virtual keys Fallout 4's control ma
 	CHECK(!dvb::VirtualKeyOf(0x54).has_value());
 }
 
+TEST_CASE("a held key reads as down under every virtual key Windows answers for")
+{
+	using Keys = std::vector<std::uint8_t>;
+	CHECK((dvb::VirtualKeysAnswering(0x1C) == Keys{ 0x0D }));        // enter
+	CHECK((dvb::VirtualKeysAnswering(0x2A) == Keys{ 0xA0, 0x10 }));  // leftShift, VK_SHIFT
+	CHECK((dvb::VirtualKeysAnswering(0x9D) == Keys{ 0xA3, 0x11 }));  // rightControl, VK_CONTROL
+	CHECK((dvb::VirtualKeysAnswering(0x38) == Keys{ 0xA4, 0x12 }));  // leftAlt, VK_MENU
+	CHECK((dvb::VirtualKeysAnswering(0x100) == Keys{ 0x01 }));       // mouseLeft
+	CHECK((dvb::VirtualKeysAnswering(0x102) == Keys{ 0x04 }));       // mouseMiddle
+	CHECK(dvb::VirtualKeysAnswering(0x103).empty());
+	CHECK(dvb::VirtualKeysAnswering(0x54).empty());
+}
+
 TEST_CASE("every named catalog key has a virtual key")
 {
 	for (const auto& key : dvb::KeyboardKeyCatalog())

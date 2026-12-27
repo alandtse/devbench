@@ -387,6 +387,21 @@ namespace dvb
 		return found->vk;
 	}
 
+	std::vector<std::uint8_t> VirtualKeysAnswering(std::uint16_t a_code)
+	{
+		if (a_code >= kMouseCodeBase) {
+			static constexpr std::array<std::uint8_t, 3> kButtons{ 0x01, 0x02, 0x04 };
+			return a_code <= kMouseCodeLast ? std::vector{ kButtons[a_code - kMouseCodeBase] } : std::vector<std::uint8_t>{};
+		}
+		const auto vk = VirtualKeyOf(a_code);
+		if (!vk)
+			return {};
+		// VK_LSHIFT to VK_RMENU come in left and right pairs, in the order of VK_SHIFT, VK_CONTROL, VK_MENU.
+		if (*vk >= 0xA0 && *vk <= 0xA5)
+			return { *vk, static_cast<std::uint8_t>(0x10 + (*vk - 0xA0) / 2) };
+		return { *vk };
+	}
+
 	const char* CodeDomainOf(std::uint16_t a_code)
 	{
 		return a_code >= kMouseCodeBase ? "mouseButton" : "directInputScanCode";

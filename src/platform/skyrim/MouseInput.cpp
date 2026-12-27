@@ -2,14 +2,18 @@
 
 #include "GameEvents.h"
 #include "KeyboardInput.h"
+#include "OverlayInput.h"
 #include "core/KeyboardHost.h"
+#include "core/KeyboardInput.h"
 #include "core/MainThread.h"
 #include "core/ToolRegistry.h"
+#include "core/VRInputState.h"
 
 #include <RE/B/BSInputEventQueue.h>
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <string_view>
 
 namespace dvb
@@ -92,6 +96,7 @@ namespace dvb
 				const auto& data = cursor->GetRuntimeData();
 				out["menuCursor"] = json{ { "x", data.cursorPosX }, { "y", data.cursorPosY }, { "width", data.screenWidthX }, { "height", data.screenWidthY } };
 			}
+			out["overlay"] = OverlayInput::Status();
 			POINT os{};
 			if (a_hwnd && ::GetCursorPos(&os) && ::ScreenToClient(a_hwnd, &os))
 				out["osCursor"] = json{ { "x", os.x }, { "y", os.y } };
@@ -111,6 +116,13 @@ namespace dvb
 
 		const double x = CoordinateArgument(a_args, "x");
 		const double y = CoordinateArgument(a_args, "y");
+		const bool   overlay = a_args.value("overlay", false);
+		int          overlayMs = 0;
+		try {
+			overlayMs = static_cast<int>(ParseBoundedIntegerArgument(a_args, "maxHoldMs", keyboard::kDefaultMaxHoldMs, 100, keyboard::kMaximumMaxHoldMs));
+		} catch (const std::invalid_argument& e) {
+			throw ToolError(400, e.what());
+		}
 		if (!hwnd)
 			throw ToolError(409, "game window not found");
 		RECT client{};
@@ -134,6 +146,14 @@ namespace dvb
 				PlaceMenuCursor(x, y, client);
 				return json::object();
 			});
+		}
+
+		if (overlay) {
+			POINT point{ static_cast<LONG>(x), static_cast<LONG>(y) };
+			if (!::ClientToScreen(hwnd, &point))
+				throw ToolError(409, "the game window has no place on the screen; the engine cursor was moved but the overlay pointer was not");
+			OverlayInput::Attach();
+			OverlayInput::LeasePointer(hwnd, point, overlayMs);
 		}
 
 		// Overlays that read the OS cursor (ImGui) only look at it while the game window is the foreground window.
