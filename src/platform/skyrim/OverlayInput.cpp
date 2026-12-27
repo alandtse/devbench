@@ -17,6 +17,7 @@ namespace dvb::OverlayInput
 	namespace
 	{
 		constexpr SHORT kDown = static_cast<SHORT>(0x8000);
+		constexpr SHORT kToggled = 1;
 
 		std::array<std::atomic<std::uint64_t>, 4> g_held{};
 		std::atomic<std::uint64_t>                g_pointer{ 0 };  // the POINT, bit for bit
@@ -55,16 +56,23 @@ namespace dvb::OverlayInput
 			return PointerLeased() ? TRUE : ::SetCursorPos(a_x, a_y);
 		}
 
+		bool UserIsElsewhere()
+		{
+			return PointerLeased() && ::GetForegroundWindow() != g_window.load(std::memory_order_relaxed);
+		}
+
 		SHORT WINAPI AsyncKeyState(int a_vk)
 		{
-			const SHORT real = ::GetAsyncKeyState(a_vk);
-			return Held(a_vk) ? static_cast<SHORT>(real | kDown) : real;
+			const SHORT real = ::GetAsyncKeyState(a_vk);  // always asked: it clears "pressed since the last call"
+			const SHORT seen = UserIsElsewhere() ? SHORT{ 0 } : real;
+			return Held(a_vk) ? static_cast<SHORT>(seen | kDown) : seen;
 		}
 
 		SHORT WINAPI KeyState(int a_vk)
 		{
 			const SHORT real = ::GetKeyState(a_vk);
-			return Held(a_vk) ? static_cast<SHORT>(real | kDown) : real;
+			const SHORT seen = UserIsElsewhere() ? static_cast<SHORT>(real & kToggled) : real;
+			return Held(a_vk) ? static_cast<SHORT>(seen | kDown) : seen;
 		}
 
 		const void* AnswerFor(std::string_view a_import)
