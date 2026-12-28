@@ -972,7 +972,7 @@ namespace dvb
 		}
 
 		constexpr long long kMaxWaitHours = 100000;
-		// The engine advances a wait one AdvanceSleepWaitTick() per frame, so the cap bounds how
+		// A wait advances one AdvanceSleepWaitTick() per frame, so the cap bounds how
 		// long the call blocks (20000 ticks = ~6 min at 60 fps).
 		constexpr long long kMaxWaitTicks = 20000;
 
@@ -1004,6 +1004,47 @@ namespace dvb
 			bool         m_original = false;
 		};
 
+		// SKSE loads plugins on the game's main thread. A task runs there only in a paused frame; in a running one it runs on
+		// a job thread, beside the frame's other jobs.
+		const auto g_mainThreadId = ::GetCurrentThreadId();
+
+		constexpr auto kWaitStepTimeout = std::chrono::seconds(30);
+
+		std::uint32_t& SleepSeconds(RE::PlayerCharacter* a_player)
+		{
+			return REL::Module::IsVR() ? a_player->GetVRInfoRuntimeData()->sleepSeconds : a_player->GetInfoRuntimeData().sleepSeconds;
+		}
+
+		// Pauses the game for a wait as an open menu with kPausesGame does, from the frame after the next task drain on.
+		// Posted both ways: the count stays balanced and is released on every way out, a load included.
+		class ScopedWaitPause
+		{
+		public:
+			ScopedWaitPause()
+			{
+				MainThread::Post([]() { ++RE::UI::GetSingleton()->numPausesGame; });
+			}
+			~ScopedWaitPause()
+			{
+				MainThread::Post([]() {
+					// After an error the wait still runs, and the engine would go on with it in running frames.
+					if (auto* pc = RE::PlayerCharacter::GetSingleton(); pc && SleepSeconds(pc) != 0) {
+						using StopSleepOrWait = void(RE::PlayerCharacter*, bool a_levelUp);
+						static REL::Relocation<StopSleepOrWait> stop{ RELOCATION_ID(39346, 40417) };
+						stop(pc, false);
+					}
+					// The engine sends this when the last pausing menu closes; one that closed during the wait was not the last.
+					auto* ui = RE::UI::GetSingleton();
+					if (--ui->numPausesGame == 0) {
+						const RE::MenuModeChangeEvent event{ RE::SleepWaitMenu::MENU_NAME, RE::MenuModeChangeEvent::Mode::kHidden };
+						ui->GetEventSource<RE::MenuModeChangeEvent>()->SendEvent(&event);
+					}
+				});
+			}
+			ScopedWaitPause(const ScopedWaitPause&) = delete;
+			ScopedWaitPause& operator=(const ScopedWaitPause&) = delete;
+		};
+
 		json WaitOrSleepHandler(const json& a_args, bool a_sleep)
 		{
 			const auto            it = a_args.find("hours");
@@ -1016,7 +1057,9 @@ namespace dvb
 			if (hours > kMaxWaitHours)
 				throw ToolError(400, std::format("'hours' must be <= {}", kMaxWaitHours));
 
-			const json start = MainThread::RunAndWait([hours, a_sleep]() -> json {
+			static std::mutex running;  // a second wait would overwrite the first one's hours
+			std::lock_guard   lock(running);
+			const json        check = MainThread::RunAndWait([hours]() -> json {
 				auto* pc = RE::PlayerCharacter::GetSingleton();
 				if (!pc)
 					return json{ { "completed", false }, { "reason", "no PlayerCharacter" } };
@@ -1030,33 +1073,44 @@ namespace dvb
 				const long long ticks = (hours * 3600 + secondsPerTick - 1) / secondsPerTick;
 				if (ticks > kMaxWaitTicks)
 					throw ToolError(400, std::format("'hours' needs {} ticks at the current {}s/tick rate (> {} limit)", ticks, secondsPerTick, kMaxWaitTicks));
-
-				ScopedAutoSaveSuppress noAutoSave(a_sleep ? "bSaveOnRest" : "bSaveOnWait");
-				if (a_sleep)
-					pc->StartSleeping(static_cast<std::int32_t>(hours));
-				else
-					pc->StartWaiting(static_cast<std::int32_t>(hours));
 				return json{ { "ticks", ticks } };
 			});
-			if (!start.contains("ticks"))
-				return start;
+			if (!check.contains("ticks"))
+				return check;
 
-			// Start* sets playerFlags.sleeping and PlayerCharacter::Update advances the wait one tick per
-			// frame until it clears, as with SleepWaitMenu open. Ticking it all inside one task never let
-			// the engine drain the tasks each tick queues: actor refcounts wrapped during a 24h wait.
-			// Each poll is its own main-thread task, so polls land on different frames: the poll count
-			// bounds the wait in frames without the frame counter, which can be unavailable (-1).
-			const long long maxPolls = start["ticks"].get<long long>() * 2 + 60;
-			long long       polls = 0;
-			while (MainThread::RunAndWait([]() -> json {
-				auto* pc = RE::PlayerCharacter::GetSingleton();
-				return pc && pc->GetPlayerFlags().sleeping;
-			}).get<bool>()) {
-				if (++polls > maxPolls)
-					throw ToolError(504, std::format("wait still running after {} polls", maxPolls));
-				std::this_thread::sleep_for(std::chrono::milliseconds(50));
+			// Start and tick only in paused frames, as SleepWaitMenu does. In a running frame each marker a far
+			// patrolling actor passes queues a task with a reference to it; an actor with hours to catch up on passes
+			// 1024 in one tick, its 10-bit refcount wraps and the engine frees it alive.
+			ScopedWaitPause pause;
+			const long long maxPolls = check["ticks"].get<long long>() * 2 + 200;
+			json            left;  // seconds to go, null until the wait has started
+			for (long long polls = 0; polls < maxPolls; ++polls) {
+				const json step = MainThread::RunAndWait([hours, a_sleep, left]() -> json {
+					auto* pc = RE::PlayerCharacter::GetSingleton();
+					if (!pc || ::GetCurrentThreadId() != g_mainThreadId)
+						return json{ { "left", left }, { "done", false } };
+					const std::uint32_t& seconds = SleepSeconds(pc);
+					if (left.is_null()) {
+						ScopedAutoSaveSuppress noAutoSave(a_sleep ? "bSaveOnRest" : "bSaveOnWait");
+						if (a_sleep)
+							pc->StartSleeping(static_cast<std::int32_t>(hours));
+						else
+							pc->StartWaiting(static_cast<std::int32_t>(hours));
+					} else if (seconds != 0 && seconds == left.get<std::uint32_t>()) {
+						pc->AdvanceSleepWaitTick();  // unless the engine has: its free camera update ticks in paused frames too
+					}
+					// Survival Mode's level-up after a sleep keeps `sleeping` set until its menu closes, and a running
+					// frame before that menu opens would tick once more.
+					const bool settled = !pc->GetPlayerFlags().sleeping || RE::UI::GetSingleton()->numPausesGame > 1;
+					return json{ { "left", seconds }, { "done", seconds == 0 && settled } };
+				},
+					kWaitStepTimeout);
+				if (step["done"].get<bool>())
+					return json{ { "completed", true }, { "hours", hours } };
+				left = step["left"];
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));  // so the next step meets the next frame's task drain
 			}
-			return json{ { "completed", true }, { "hours", hours } };
+			throw ToolError(504, std::format("wait still running after {} polls", maxPolls));
 		}
 
 		// Identify any form as { formId, formType, name, editorId } — CommonLib's RE'd accessors.
@@ -4495,7 +4549,7 @@ namespace dvb
 		wait.description =
 			"Three ways to wait. `hours`: advance GAME time, synchronously and without touching the Wait "
 			"menu's UI: starts the wait and returns once the game has run it to the end, "
-			"one tick per frame as with the menu open (no autosave); refuses with "
+			"paused and one tick per frame, as with the menu open (no autosave); refuses with "
 			"{ completed:false, reason } on the same gate the menu itself enforces (combat, "
 			"trespassing, midair, hostiles nearby, etc.). `ms`: pause in REAL time. `until`: poll a live "
 			"condition (playerLoaded|noModal|noMenu|noBlockingMenu|weaponDrawn|handsReady|castingArtLeft|"
