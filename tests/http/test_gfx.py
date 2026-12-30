@@ -60,6 +60,16 @@ def test_a_path_through_a_number_is_refused_not_a_crash(client, gfx):
     assert status == 400
 
 
+def _read_object(client, menu, path, timeout=10.0):
+    """(status, body) of the first read that gives an object, or of the last one before the timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        status, body = client.call("gfx", {"op": "get", "menu": menu, "path": path, "depth": 0})
+        if (status == 200 and body["value"] == "<object>") or time.monotonic() > deadline:
+            return status, body
+        time.sleep(0.1)
+
+
 def test_a_variable_whose_clip_was_removed_reads_as_undefined(client, gfx):
     # SkyUI's item card keeps ItemName while its quantity frame has no such text field. The engine converted that
     # reference through a null pointer.
@@ -67,12 +77,12 @@ def test_a_variable_whose_clip_was_removed_reads_as_undefined(client, gfx):
     client.ok("console", {"action": "exec", "command": "player.additem 1397d 5"})
     client.ok("menu", {"action": "open", "name": menu})
     try:
-        name = {"op": "get", "menu": menu, "path": card + ".ItemName", "depth": 0}
-        deadline = time.monotonic() + 10
-        while (client.call("gfx", name)[1] or {}).get("value") != "<object>":
-            if time.monotonic() > deadline:
-                pytest.skip("needs SkyUI's item card")
-            time.sleep(0.1)
+        status, body = _read_object(client, menu, card)
+        if status in (400, 404) and "menu not open" not in body["error"]:
+            pytest.skip("needs SkyUI's item card")
+        assert status == 200 and body["value"] == "<object>", (status, body)
+        status, body = _read_object(client, menu, card + ".ItemName")
+        assert status == 200 and body["value"] == "<object>", (status, body)
         client.ok("gfx", {"op": "call", "menu": menu, "path": card + ".ShowQuantityMenu", "args": [5]})
         body = client.ok("gfx", {"op": "get", "menu": menu, "path": card, "depth": 1})
         assert body["value"]["ItemName"] == "<undefined>", body
