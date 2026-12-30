@@ -1,6 +1,8 @@
-"""Tests for the `gfx` tool. They read the HUD and write one scratch member on it, so a loaded game is enough."""
+"""Tests for the `gfx` tool. They read the HUD, write one scratch member on it and open the inventory once, so a loaded game is enough."""
 
 from __future__ import annotations
+
+import time
 
 import pytest
 
@@ -56,6 +58,27 @@ def test_a_path_through_a_number_is_refused_not_a_crash(client, gfx):
     client.ok("gfx", {"op": "set", "menu": HUD, "path": path, "value": 1})
     status, _ = client.call("gfx", {"op": "get", "menu": HUD, "path": path + ".child"})
     assert status == 400
+
+
+def test_a_variable_whose_clip_was_removed_reads_as_undefined(client, gfx):
+    # SkyUI's item card keeps ItemName while its quantity frame has no such text field. The engine converted that
+    # reference through a null pointer.
+    menu, card = "InventoryMenu", "_root.Menu_mc.itemCardFadeHolder.ItemCard_mc"
+    client.ok("console", {"action": "exec", "command": "player.additem 1397d 5"})
+    client.ok("menu", {"action": "open", "name": menu})
+    try:
+        name = {"op": "get", "menu": menu, "path": card + ".ItemName", "depth": 0}
+        deadline = time.monotonic() + 10
+        while (client.call("gfx", name)[1] or {}).get("value") != "<object>":
+            if time.monotonic() > deadline:
+                pytest.skip("needs SkyUI's item card")
+            time.sleep(0.1)
+        client.ok("gfx", {"op": "call", "menu": menu, "path": card + ".ShowQuantityMenu", "args": [5]})
+        body = client.ok("gfx", {"op": "get", "menu": menu, "path": card, "depth": 1})
+        assert body["value"]["ItemName"] == "<undefined>", body
+        assert client.ok("gfx", {"op": "get", "menu": menu, "path": card + ".ItemName"})["value"] == "<undefined>"
+    finally:
+        client.call("menu", {"action": "close", "name": menu})
 
 
 @pytest.mark.parametrize("limit", [-1, 4294967296, 1.5, "x"])

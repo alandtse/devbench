@@ -1,5 +1,6 @@
 #include "Gfx.h"
 
+#include "RemovedClipGuard.h"
 #include "core/GfxLogic.h"
 #include "core/MainThread.h"
 
@@ -185,6 +186,8 @@ namespace dvb::Gfx
 
 		json Run(const json& a_args)
 		{
+			const RemovedClipGuard::Scope guard;
+
 			const auto menuName = a_args.value("menu", std::string{});
 			if (menuName.empty())
 				throw ToolError(400, "menu is required");
