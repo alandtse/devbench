@@ -226,6 +226,7 @@ add_files("src/core/RecordingActivity.cpp") -- activity contract + input/traject
 add_files("src/core/DrawStatsLogic.cpp")
 add_files("src/core/Notices.cpp") -- notice board; pure logic
 add_files("src/core/GfxLogic.cpp") -- gfx path splitting and array index check; pure logic
+add_files("src/core/MenuEntriesLogic.cpp") -- menu entry matching; pure logic
 add_files("src/core/MapLogic.cpp") -- map tool argument validation; pure logic
 add_files("src/core/RunStatusLogic.cpp") -- run-status transcript compaction; pure logic
 add_files("src/core/NodeRecordingLogic.cpp") -- node-name list validation for record nodes; pure logic

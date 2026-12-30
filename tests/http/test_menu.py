@@ -56,6 +56,40 @@ def test_invoke_unknown_menu_404(client, menu):
     assert isinstance(body, dict) and "error" in body, body
 
 
+def test_choose_an_unknown_text_is_404(client, menu):
+    require_enum(menu, "action", "choose")
+    status, body = client.call("menu", {"action": "choose", "text": "devbench no such entry"})
+    assert status == 404 and "devbench no such entry" in body["error"], (status, body)
+
+
+def test_choose_needs_a_text(client, menu):
+    require_enum(menu, "action", "choose")
+    status, body = client.call("menu", {"action": "choose"})
+    assert status == 400, (status, body)
+
+
+def test_choose_in_a_closed_menu_is_404(client, menu):
+    require_enum(menu, "action", "choose")
+    status, body = client.call("menu", {"action": "choose", "name": "devbench no such menu", "text": "Quit"})
+    assert status == 404 and "not open" in body["error"], (status, body)
+
+
+@pytest.mark.requires_player
+def test_choose_presses_a_magic_category(client, menu):
+    require_enum(menu, "action", "choose")
+    client.ok("menu", {"action": "open", "name": "MagicMenu"})
+    try:
+        for _ in range(15):
+            time.sleep(0.3)
+            status, body = client.call("menu", {"action": "choose", "name": "MagicMenu", "text": "all"})
+            if status == 200:
+                assert body["chosen"].lower() == "all" and body["menu"] == "MagicMenu", body
+                return
+        pytest.fail(f"never chosen: {body}")
+    finally:
+        client.ok("menu", {"action": "close", "name": "MagicMenu"})
+
+
 @pytest.mark.requires_player
 def test_open_tween_roundtrip(client, menu):
     require_enum(menu, "action", "list")
