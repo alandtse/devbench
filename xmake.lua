@@ -43,7 +43,7 @@ add_requires("stb")
 -- time, runtime GetProcAddress — inert when SMF is not installed). See xmake-pkgs/.
 add_repositories("devbench-pkgs xmake-pkgs")
 add_requires("skse-menu-framework-api 3.7.0")
-add_repositories("embed-licenses https://github.com/alandtse/embed-licenses.git v0.2.0")
+add_repositories("embed-licenses https://github.com/alandtse/embed-licenses.git v0.2.2")
 add_requires("embed-licenses")
 -- FUCK: an alternative in-game menu + keybind framework. Header-only client API (runtime
 -- GetProcAddress on FUCK.dll — inert when absent). Its header pulls in the real imgui.h for

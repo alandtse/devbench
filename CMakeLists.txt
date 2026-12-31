@@ -74,7 +74,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 find_path(STB_INCLUDE_DIRS "stb_image.h" REQUIRED)
 include(cmake/cpp-mcp.cmake)
 include(FetchContent)
-FetchContent_Declare(EmbedLicenses GIT_REPOSITORY https://github.com/alandtse/embed-licenses.git GIT_TAG v0.2.0)
+FetchContent_Declare(EmbedLicenses GIT_REPOSITORY https://github.com/alandtse/embed-licenses.git GIT_TAG v0.2.2)
 FetchContent_MakeAvailable(EmbedLicenses)
 
 # ---- Sources ----
