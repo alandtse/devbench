@@ -73,6 +73,9 @@ add_subdirectory(${CommonLibF4Path} CommonLibF4)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_path(STB_INCLUDE_DIRS "stb_image.h" REQUIRED)
 include(cmake/cpp-mcp.cmake)
+include(FetchContent)
+FetchContent_Declare(EmbedLicenses GIT_REPOSITORY https://github.com/alandtse/embed-licenses.git GIT_TAG v0.2.2)
+FetchContent_MakeAvailable(EmbedLicenses)
 
 # ---- Sources ----
 # The core is compiled from source into the plugin rather than built as its own
@@ -91,6 +94,12 @@ add_library(${PROJECT_NAME} SHARED
 )
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
+
+target_embed_licenses(${PROJECT_NAME}
+	BUNDLED "${CommonLibF4Path}" extern/openvr lib/cpp-mcp licenses/base64 licenses/cpp-httplib
+	# Helpers vcpkg needs to install Boost; they put no code in the DLL.
+	EXCLUDE boost-uninstall boost-vcpkg-helpers
+)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
 	_UNICODE

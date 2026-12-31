@@ -43,6 +43,8 @@ add_requires("stb")
 -- time, runtime GetProcAddress — inert when SMF is not installed). See xmake-pkgs/.
 add_repositories("devbench-pkgs xmake-pkgs")
 add_requires("skse-menu-framework-api 3.7.0")
+add_repositories("embed-licenses https://github.com/alandtse/embed-licenses.git v0.2.2")
+add_requires("embed-licenses")
 -- FUCK: an alternative in-game menu + keybind framework. Header-only client API (runtime
 -- GetProcAddress on FUCK.dll — inert when absent). Its header pulls in the real imgui.h for
 -- types and references CSimpleIniA, so its UI target needs imgui + simpleini.
@@ -56,7 +58,7 @@ target("devbench-UI")
 set_kind("static")
 set_warnings("all")
 add_deps("commonlibsse-ng")
-add_packages("skse-menu-framework-api", "nlohmann_json")
+add_packages("skse-menu-framework-api", "nlohmann_json", "embed-licenses")
 add_defines("_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING") -- SMF header uses std::wstring_convert
 add_defines("UNICODE", "_UNICODE", "_WINSOCKAPI_")
 -- MSVC's default execution charset is the system codepage, not UTF-8; without this,
@@ -82,7 +84,12 @@ target_end()
 -- target
 target("devbench")
 add_deps("commonlibsse-ng", "cpp-mcp", "devbench-UI", "devbench-UI-fuck")
-add_packages("nlohmann_json", "stb")
+add_packages("nlohmann_json", "stb", "embed-licenses")
+add_rules("@embed-licenses/embed", {
+    bundled = { "lib/commonlibsse-ng", "lib/commonlibsse-ng/extern/*", "lib/cpp-mcp", "licenses/*" },
+    -- xbyak names its license COPYRIGHT, which the rule does not find; licenses/xbyak holds it.
+    exclude = { "xbyak" },
+})
 
 -- DLL output name
 set_basename("devbench")

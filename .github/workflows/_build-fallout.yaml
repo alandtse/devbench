@@ -82,6 +82,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path staging | Out-Null
           Copy-Item build/vs2026/Release/devbench.dll staging/
           Copy-Item build/vs2026/Release/devbench.pdb staging/
+          Copy-Item build/vs2026/Docs staging/ -Recurse
 
       - name: Upload binaries
         uses: actions/upload-artifact@v7

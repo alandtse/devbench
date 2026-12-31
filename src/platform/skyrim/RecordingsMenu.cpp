@@ -12,6 +12,7 @@
 #include <SKSE/SKSE.h>  // SKSE::log (this TU has no PCH `logs` alias)
 
 #include "SKSEMenuFramework.h"
+#include <EmbedLicenses/MenuPage.h>
 
 #include "InputHotkeys.h"    // dvb::GetHotkeys (read-only hotkey display)
 #include "RecordingsView.h"  // dvb::ui row model
@@ -379,6 +380,8 @@ namespace dvb::UI
 		SKSEMenuFramework::SetSection("devbench");
 		SKSEMenuFramework::AddSectionItem("Recordings", RenderRecordings);
 		SKSEMenuFramework::AddSectionItem("Hotkeys", RenderHotkeys);
+		EmbedLicenses::AddMenuPage({ "devbench is licensed under the GPL-3.0-or-later with modding and linking exceptions, without any warranty.",
+			"Source: https://github.com/alandtse/devbench" });
 		logger::info("devbench: registered SMF pages (framework v{:.1f}).", SKSEMenuFramework::GetMenuFrameworkVersion());
 	}
 }
