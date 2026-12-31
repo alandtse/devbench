@@ -97,3 +97,15 @@ def test_sleep_advances_time(client, sleep):
     assert body.get("completed") is True, body
     after = client.ok("inspect", {"kind": "scene"}).get("daysPassed")
     assert 0.95 <= _hours_passed(before, after) <= 1.1, (before, after)
+
+
+@pytest.mark.requires_player
+def test_game_runs_on_after_a_wait(client, wait):
+    # The wait pauses the game while it runs.
+    _goto_safe_cell(client)
+    assert client.ok("wait", {"hours": 1}).get("completed") is True
+    before = client.ok("inspect", {"kind": "scene"}).get("daysPassed")
+    deadline = time.monotonic() + 10
+    while client.ok("inspect", {"kind": "scene"}).get("daysPassed") == before:
+        assert time.monotonic() < deadline, "the clock stands still: the game is still paused"
+        time.sleep(0.25)
