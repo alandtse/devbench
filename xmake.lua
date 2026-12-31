@@ -199,6 +199,7 @@ add_files("src/core/HeldLightsLogic.cpp") -- held-light search coverage and coun
 add_files("src/core/PapyrusDefaults.cpp") -- declared optional-parameter defaults for papyrus call; pure logic
 add_files("src/core/CameraOrbitLogic.cpp") -- camera orbit admission, baseline and restoration; pure logic
 add_files("src/core/CameraFrameLogic.cpp") -- camera frame pose math; pure logic
+add_files("src/core/ScreenBoundsLogic.cpp") -- where a box lands on the picture; pure logic
 add_files("src/core/PrologueScan.cpp") -- relocatable-prologue check for the console print hook; pure logic
 add_files("src/core/DifficultyLogic.cpp") -- difficulty level names and parsing; pure logic
 add_files("src/core/ActorIdleLogic.cpp") -- looping-idle replay gap and due check; pure logic

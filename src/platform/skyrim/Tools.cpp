@@ -46,6 +46,7 @@
 #include "core/SavePluginCheck.h"
 #include "core/ScenarioPolicy.h"
 #include "core/SceneBudgetLogic.h"
+#include "core/ScreenBoundsLogic.h"
 #include "core/Server.h"
 #include "core/ToolExtensions.h"
 #include "core/ToolRegistry.h"
@@ -1127,6 +1128,37 @@ namespace dvb
 			return j;
 		}
 
+		// Where a reference's bounds land on the picture; null while it has no 3D or a hidden one, as editor markers have.
+		json ScreenOf(const RE::TESObjectREFR* a_ref, const ScreenBounds::WorldToCam& a_camera)
+		{
+			const auto* root = a_ref->Get3D();
+			if (!root || root->GetAppCulled())
+				return nullptr;
+			const auto  vec = [](const RE::NiPoint3& a_v) { return ScreenBounds::Vec3{ a_v.x, a_v.y, a_v.z }; };
+			const auto& m = root->world.rotate.entry;
+			const auto  corners = ScreenBounds::Corners(vec(a_ref->GetBoundMin()), vec(a_ref->GetBoundMax()),
+				{ { { m[0][0], m[0][1], m[0][2] }, { m[1][0], m[1][1], m[1][2] }, { m[2][0], m[2][1], m[2][2] } } },
+				root->world.scale, vec(root->world.translate));
+			const auto  screen = ScreenBounds::Project(a_camera, corners);
+			if (!screen)
+				return json{ { "inFrame", false } };
+			return json{
+				{ "inFrame", ScreenBounds::InFrame(*screen) },
+				{ "share", ScreenBounds::Share(*screen) },
+				{ "min", screen->min },
+				{ "max", screen->max },
+				{ "nearest", screen->nearest },
+			};
+		}
+
+		ScreenBounds::WorldToCam WorldCamera()
+		{
+			const auto* camera = RE::Main::WorldRootCamera();
+			if (!camera)
+				throw ToolError(503, "no world camera (no loaded world?)");
+			return std::bit_cast<ScreenBounds::WorldToCam>(REL::Module::IsVR() ? camera->GetVRRuntimeData().worldToCam : camera->GetRuntimeData().worldToCam);
+		}
+
 		// ---- lights: which NiLights hang under a reference's 3D, and whether the renderer uses them ----
 
 		// One read's limits: graph nodes visited, parent links walked (paths and owners), lights emitted.
@@ -2140,6 +2172,7 @@ namespace dvb
 				const std::string modelFilter = a_args.value("model", std::string{});
 				const double      radius = a_args.value("radius", 0.0);
 				const int         limit = InspectLimit(a_args, "refs");
+				const bool        onScreen = a_args.value("onScreen", false);
 				if (radius < 0.0)
 					throw ToolError(400, "inspect refs: 'radius' must be >= 0 (0 scans the whole loaded grid)");
 				return MainThread::RunAndWait([=]() -> json {
@@ -2148,9 +2181,17 @@ namespace dvb
 						return s;
 					};
 
+					const auto camera = onScreen ? std::optional(WorldCamera()) : std::nullopt;
+					const auto identify = [&](RE::TESObjectREFR* r) {
+						json j = IdentifyRef(r);
+						if (camera && r)
+							j["screen"] = ScreenOf(r, *camera);
+						return j;
+					};
+
 					if (!formId.empty()) {
 						RE::TESForm* f = LookupFormArg(formId);
-						json         one = (f && f->As<RE::TESObjectREFR>()) ? IdentifyRef(f->As<RE::TESObjectREFR>()) : IdentifyForm(f);
+						json         one = (f && f->As<RE::TESObjectREFR>()) ? identify(f->As<RE::TESObjectREFR>()) : IdentifyForm(f);
 						return json{ { "count", f ? 1 : 0 }, { "refs", f ? json::array({ one }) : json::array() } };
 					}
 
@@ -2159,7 +2200,7 @@ namespace dvb
 						return json{
 							{ "source", "selected" },
 							{ "count", sel ? 1 : 0 },
-							{ "refs", sel ? json::array({ IdentifyRef(sel.get()) }) : json::array() },
+							{ "refs", sel ? json::array({ identify(sel.get()) }) : json::array() },
 						};
 					}
 
@@ -2186,9 +2227,15 @@ namespace dvb
 								if (!path || lower(std::string(path)).find(modelNeedle) == std::string::npos)
 									return RE::BSContainer::ForEachResult::kContinue;
 							}
+							json screen = camera ? ScreenOf(r, *camera) : json{};
+							if (camera && !(screen.is_object() && screen["inFrame"].get<bool>()))
+								return RE::BSContainer::ForEachResult::kContinue;
 							++total;
-							if (static_cast<int>(refs.size()) < limit)
+							if (static_cast<int>(refs.size()) < limit) {
 								refs.push_back(IdentifyRef(r));
+								if (camera)
+									refs.back()["screen"] = std::move(screen);
+							}
 						}
 						return RE::BSContainer::ForEachResult::kContinue;
 					};
@@ -3414,7 +3461,11 @@ namespace dvb
 				"console/crosshair ref (set via prid), or neither to enumerate loaded refs in the grid "
 				"(optional 'formType' filter, 'model' substring filter against the base object's mesh path, "
 				"'radius' from player, 'limit' default 100); 'model' matches statics and furniture — "
-				"actors normally have no base mesh, so list NPCs with 'formType'=Actor. "
+				"actors normally have no base mesh, so list NPCs with 'formType'=Actor. 'onScreen'=true adds screen { inFrame, "
+				"share, min, max, nearest } to each ref, and an enumeration keeps only those in the frame: min and max are [x, y] of "
+				"the rectangle round its bounds, 0..1 from the top left and beyond that outside the picture (in VR the view between the eyes), share the part of the "
+				"picture it covers, nearest its depth in world units; behind the camera only inFrame=false is given, without a "
+				"loaded 3D or with a hidden one (an editor marker) screen is null. What stands in front of it is not looked at; 'ray' answers that. "
 				"'ray' → casts Havok rays through the loaded world: { count, rays:[{ hit, point, distance, formId, model, skipped, "
 				"exhausted }] }, one per 'rays' entry, with the first collision from the ray's start (formId and model are null for a "
 				"hit without a reference, e.g. terrain). Hits on 'ignore' references are stepped past, at most 8 per result, and counted "
@@ -3476,6 +3527,7 @@ namespace dvb
 									{ "formType", json{ { "type", "string" }, { "description", "refs/inventory: keep only entries whose type matches (e.g. Actor, Weapon, Potion)" } } },
 									{ "model", json{ { "type", "string" }, { "description", "refs enumerate: keep only refs whose base object's mesh path contains this substring (case-insensitive, e.g. 'wrcity01'); matches statics and furniture, not actors" } } },
 									{ "radius", json{ { "type", "number" }, { "description", "refs enumerate: only refs within this distance of the player (0 = whole loaded grid); lights scope=scene: only lights within it (0 = no limit)" } } },
+									{ "onScreen", json{ { "type", "boolean" }, { "description", "refs: add screen, where the bounds land on the picture; enumerate: keep only refs in the frame" } } },
 									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000); budget scope=cell: refs listed (default 20)" } } },
 									{ "filter", json{ { "type", "string" }, { "description", "nodes: keep only nodes whose name contains this text (case-insensitive)" } } },
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
