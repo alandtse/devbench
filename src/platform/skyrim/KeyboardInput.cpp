@@ -184,8 +184,10 @@ namespace dvb
 		{
 			if (!kbhost::Ready())
 				throw ToolError(503, kbhost::NotReadyReason());
-			const auto      units = TypedUnits(a_utf8);
-			std::lock_guard lock(g_typingMutex);
+			const auto       units = TypedUnits(a_utf8);
+			std::unique_lock lock(g_typingMutex, std::try_to_lock);
+			if (!lock.owns_lock())
+				throw ToolError(409, "a text is already being typed; retry when it finishes");
 			for (std::size_t sent = 0; sent < units.size();) {
 				auto added = RunAtInputPoll([&units, sent]() -> json {
 					auto* queue = RE::BSInputEventQueue::GetSingleton();
@@ -228,6 +230,8 @@ namespace dvb
 					return ReachControl::Handle(action, a_args, a_ctx);
 				return HandleVRInput(a_args, a_ctx);
 			}
+			if (action == "releaseAll")
+				OverlayInput::ReleasePointer();
 			if (device == "mouse") {
 				if (action == "move" || action == "status")
 					return HandleMousePointer(a_args);
@@ -240,12 +244,10 @@ namespace dvb
 				keyed["device"] = "keyboard";
 				keyed["key"] = button->second;
 				keyed["action"] = action == "click" ? std::string("tap") : action;
-				json result = HandleInputImpl(keyed, a_ctx);
+				json result = keyboard::Handle(keyed, a_ctx);
 				result["device"] = "mouse";
 				return result;
 			}
-			if (action == "releaseAll")
-				OverlayInput::ReleasePointer();
 			if (device != "keyboard")
 				throw ToolError(400, "input contract v2 supports device='keyboard', 'mouse' or 'vrTrackedSet'");
 			if (action == "type") {
@@ -289,7 +291,7 @@ namespace dvb
 			"prevalidated balanced array of tap/down/up/wait events (optional afterMs); it rejects an "
 			"unbalanced hold before injecting anything and releases keys acquired by the sequence on "
 			"failure. 'type' (text, up to 1024 UTF-16 units) queues the text as the characters typing it makes, a few a "
-			"frame: a text field with the focus (the console, an ImGui menu) takes those, not the key events. "
+			"frame, one text at a time (409): a text field with the focus (the console, an ImGui menu) takes those, not the key events. "
 			"'releaseAll' releases this owner only; all-owner cleanup is internal-only. Pending "
 			"releases retain their leases until completion. 'up' returns pending=true and released=false, "
 			"and 'releaseAll' lists those keys in pending rather than released. Every "
