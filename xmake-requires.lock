@@ -27,6 +27,14 @@
             },
             version = "24.2.0"
         },
+        ["embed-licenses#31fecfc4"] = {
+            repo = {
+                branch = "v0.2.0",
+                commit = "87609a04f7536a36b935a78a9c5c7f1dfa83103c",
+                url = "https://github.com/alandtse/embed-licenses.git"
+            },
+            version = "0.2.0"
+        },
         ["fuck-api 1.0.0#31fecfc4"] = {
             repo = {
                 url = "xmake-pkgs"

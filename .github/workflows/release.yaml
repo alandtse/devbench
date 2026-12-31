@@ -163,7 +163,8 @@ jobs:
           mkdir -p stage-fallout/F4SE/Plugins/devbench
           cp bin-fallout/devbench.dll bin-fallout/devbench.pdb stage-fallout/F4SE/Plugins/
           cp bin-fallout-bridge/devbench-bridge.exe stage-fallout/F4SE/Plugins/devbench/
-          (cd stage-fallout && 7z a -t7z -mx=9 "../$archive" F4SE)
+          cp -r bin-fallout/Docs stage-fallout/
+          (cd stage-fallout && 7z a -t7z -mx=9 "../$archive" F4SE Docs)
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           7z l "$archive"
 
@@ -180,6 +181,7 @@ jobs:
           mkdir -p "$stage/SKSE/Plugins/devbench"
           cp bin/devbench.dll bin/devbench.pdb "$stage/SKSE/Plugins/"
           cp bin-bridge/devbench-bridge.exe "$stage/SKSE/Plugins/devbench/"
+          cp -r bin/Docs "$stage/"
           # Bundle the default recordings straight into the recordings dir so a fresh
           # install ships a ready-to-replay benchmark (e.g. Guardian Stones -> Whiterun).
           mkdir -p "$stage/SKSE/Plugins/devbench/recordings"
