@@ -13,6 +13,7 @@
 #include "ReachControl.h"
 #include "Recording.h"
 #include "RecordingsMenu.h"
+#include "RemovedClipGuard.h"
 #include "StallWatchdog.h"
 #include "TimeScaleControl.h"
 #include "Tools.h"
@@ -161,6 +162,7 @@ namespace
 				dvb::ConsoleHook::Install(g_server->Events());  // observe console commands as events / for recording
 				dvb::CameraOrbit::Install();                    // camera action='orbit' holds the gameplay camera round the player
 				dvb::ConsoleLogCapture::InstallPrintHook();     // every printed line reaches a console capture
+				dvb::RemovedClipGuard::Install();
 
 				// Receive cross-plugin interface requests from ANY plugin (nullptr sender),
 				// so consumer mods' dispatches reach us (mirrors MergeMapper). Registered
