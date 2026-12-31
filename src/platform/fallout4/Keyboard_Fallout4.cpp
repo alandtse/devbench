@@ -5,6 +5,7 @@
 #include "core/MainThread.h"
 #include "core/MainThreadTask.h"
 #include "core/ToolRegistry.h"
+#include "core/TypedText.h"
 
 #include <atomic>
 #include <chrono>
@@ -236,16 +237,7 @@ namespace dvb
 	 */
 	json TypeText(std::string_view a_utf8)
 	{
-		if (a_utf8.empty())
-			throw ToolError(400, "keyboard type needs non-empty 'text'");
-		const int units = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, a_utf8.data(), static_cast<int>(a_utf8.size()), nullptr, 0);
-		if (units <= 0)
-			throw ToolError(400, "keyboard type: 'text' is not valid UTF-8");
-		if (units > kMaximumTypeUnits)
-			throw ToolError(400, std::format("keyboard type: 'text' is {} UTF-16 units, over the {} allowed", units, kMaximumTypeUnits));
-		std::wstring wide(static_cast<std::size_t>(units), L'\0');
-		::MultiByteToWideChar(CP_UTF8, 0, a_utf8.data(), static_cast<int>(a_utf8.size()), wide.data(), units);
-
+		const auto wide = TypedUnits(a_utf8);
 		const auto window = GameWindow();
 		if (!window)
 			throw ToolError(503, "the game's window was not found");
@@ -253,6 +245,6 @@ namespace dvb
 			if (!::PostMessageW(window, WM_CHAR, static_cast<WPARAM>(unit), 1))
 				throw ToolError(503, std::format("posting a character to the game's window failed (error {})", ::GetLastError()));
 		}
-		return json{ { "device", "keyboard" }, { "action", "type" }, { "units", units }, { "frame", game::CurrentFrame() } };
+		return json{ { "device", "keyboard" }, { "action", "type" }, { "units", wide.size() }, { "frame", game::CurrentFrame() } };
 	}
 }

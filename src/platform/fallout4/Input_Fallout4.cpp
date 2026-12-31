@@ -3,6 +3,7 @@
 #include "core/KeyboardInput.h"
 #include "core/MainThread.h"
 #include "core/ToolRegistry.h"
+#include "core/TypedText.h"
 #include "core/VRInput.h"
 #include "core/VRInputState.h"
 

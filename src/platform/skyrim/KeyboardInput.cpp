@@ -12,6 +12,7 @@
 #include "core/MainThread.h"
 #include "core/MainThreadTask.h"
 #include "core/ToolRegistry.h"
+#include "core/TypedText.h"
 #include "core/VRInput.h"
 #include "core/VRInputState.h"
 
@@ -22,6 +23,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <format>
 #include <future>
 #include <limits>
 #include <map>
@@ -95,6 +97,8 @@ namespace dvb
 		// SKSE tasks can run after input dispatch and lose events at the queue reset.
 		std::vector<RepeatingKey>                            g_repeatingKeys;
 		std::atomic<std::uint64_t>                           g_repeatCutoff{ 0 };
+		std::mutex                                           g_typingMutex;      // one text at a time: two would mix their letters at the polls
+		std::atomic<std::uint32_t>                           g_lifecycles{ 0 };  // loads and new games begun; a text that sees one more stops
 		std::mutex                                           g_inputTasksMutex;
 		std::vector<std::shared_ptr<MainThread::QueuedTask>> g_inputTasks;
 
@@ -176,20 +180,52 @@ namespace dvb
 			}
 		}
 
+		// Text fields read character events, not key events. The engine's queue holds only a few a frame, so a longer text
+		// takes several polls.
+		json TypeText(std::string_view a_utf8)
+		{
+			if (!kbhost::Ready())
+				throw ToolError(503, kbhost::NotReadyReason());
+			const auto       units = TypedUnits(a_utf8);
+			std::unique_lock lock(g_typingMutex, std::try_to_lock);
+			if (!lock.owns_lock())
+				throw ToolError(409, "a text is already being typed; retry when it finishes");
+			const auto lifecycle = g_lifecycles.load(std::memory_order_acquire);
+			for (std::size_t sent = 0; sent < units.size();) {
+				auto added = RunAtInputPoll([&units, sent, lifecycle]() -> json {
+					if (g_lifecycles.load(std::memory_order_acquire) != lifecycle)
+						throw ToolError(409, std::format("a load or new game stopped the typing after {} of {} units", sent, units.size()));
+					auto* queue = RE::BSInputEventQueue::GetSingleton();
+					if (!queue)
+						throw ToolError(503, "BSInputEventQueue unavailable");
+					std::size_t next = sent;
+					for (; next < units.size() && queue->charEventCount < RE::BSInputEventQueue::MAX_CHAR_EVENTS; ++next)
+						queue->AddCharEvent(static_cast<std::uint32_t>(units[next]));
+					return next - sent;
+				});
+				sent += added.get().get<std::size_t>();
+			}
+			return json{ { "device", "keyboard" }, { "action", "type" }, { "units", units.size() }, { "frame", game::CurrentFrame() } };
+		}
+
 		json HandleInputImpl(const json& a_args, const ToolContext& a_ctx)
 		{
 			if (!a_args.is_object())
 				throw ToolError(400, "input arguments must be an object");
 			const std::string action = a_args.value("action", std::string("capabilities"));
-			if (action == "capabilities")
+			if (action == "capabilities") {
+				json keys = keyboard::Capabilities();
+				keys["actions"].push_back("type");
+				keys["maximumTypeUnits"] = kMaximumTypeUnits;
 				return json{
 					{ "contract", keyboard::Contract() },
 					{ "capabilities", json{
-										  { "keyboard", keyboard::Capabilities() },
+										  { "keyboard", std::move(keys) },
 										  { "mouse", json{ { "actions", json::array({ "move", "down", "up", "tap", "click", "status" }) }, { "buttons", json::array({ "left", "right", "middle" }) }, { "coordinates", "game-window client pixels" }, { "overlay", true } } },
 										  { "vrTrackedSet", VRInputCapabilities() },
 									  } },
 				};
+			}
 			if (a_args.contains("device") && !a_args["device"].is_string())
 				throw ToolError(400, "'device' must be a string");
 			const std::string device = a_args.value("device", std::string("keyboard"));
@@ -199,6 +235,8 @@ namespace dvb
 					return ReachControl::Handle(action, a_args, a_ctx);
 				return HandleVRInput(a_args, a_ctx);
 			}
+			if (action == "releaseAll")
+				OverlayInput::ReleasePointer();
 			if (device == "mouse") {
 				if (action == "move" || action == "status")
 					return HandleMousePointer(a_args);
@@ -211,14 +249,17 @@ namespace dvb
 				keyed["device"] = "keyboard";
 				keyed["key"] = button->second;
 				keyed["action"] = action == "click" ? std::string("tap") : action;
-				json result = HandleInputImpl(keyed, a_ctx);
+				json result = keyboard::Handle(keyed, a_ctx);
 				result["device"] = "mouse";
 				return result;
 			}
-			if (action == "releaseAll")
-				OverlayInput::ReleasePointer();
 			if (device != "keyboard")
 				throw ToolError(400, "input contract v2 supports device='keyboard', 'mouse' or 'vrTrackedSet'");
+			if (action == "type") {
+				if (!a_args.contains("text") || !a_args["text"].is_string())
+					throw ToolError(400, "keyboard type needs a string 'text'");
+				return TypeText(a_args["text"].get<std::string>());
+			}
 			return keyboard::Handle(a_args, a_ctx);
 		}
 
@@ -254,7 +295,9 @@ namespace dvb
 			"no-op. 'tap' emits down, waits durationMs (default 50), then up. 'sequence' executes a "
 			"prevalidated balanced array of tap/down/up/wait events (optional afterMs); it rejects an "
 			"unbalanced hold before injecting anything and releases keys acquired by the sequence on "
-			"failure. 'releaseAll' releases this owner only; all-owner cleanup is internal-only. Pending "
+			"failure. 'type' (text, up to 1024 UTF-16 units) queues the text as the characters typing it makes, a few a "
+			"frame, one text at a time (409): a text field with the focus (the console, an ImGui menu) takes those, not the key events. "
+			"'releaseAll' releases this owner only; all-owner cleanup is internal-only. Pending "
 			"releases retain their leases until completion. 'up' returns pending=true and released=false, "
 			"and 'releaseAll' lists those keys in pending rather than released. Every "
 			"lease watchdog retries a failed automatic release until it succeeds or becomes obsolete. "
@@ -297,7 +340,7 @@ namespace dvb
 		input.inputSchema = json{
 			{ "type", "object" },
 			{ "properties", json{
-								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "down", "up", "tap", "click", "move", "sequence", "stop", "releaseAll", "press", "reach", "reachStatus", "reachStop" }) } } },
+								{ "action", json{ { "type", "string" }, { "enum", json::array({ "capabilities", "status", "down", "up", "tap", "type", "click", "move", "sequence", "stop", "releaseAll", "press", "reach", "reachStatus", "reachStop" }) } } },
 								{ "device", json{ { "type", "string" }, { "enum", json::array({ "keyboard", "mouse", "vrTrackedSet" }) }, { "description", "mutation/status device; omit for capabilities" } } },
 								{ "x", json{ { "type", "number" }, { "description", "mouse move: client-pixel x" } } },
 								{ "y", json{ { "type", "number" }, { "description", "mouse move: client-pixel y" } } },
@@ -305,6 +348,7 @@ namespace dvb
 								{ "focusWindow", json{ { "type", "boolean" }, { "description", "mouse move: bring the game window to the foreground and set the OS cursor too (default false)" } } },
 								{ "overlay", json{ { "type", "boolean" }, { "description", "mouse move: let plugin overlays (ImGui menus) see the pointer there for maxHoldMs without touching the real one (default false)" } } },
 								{ "key", json{ { "oneOf", json::array({ json{ { "type", "string" } }, json{ { "type", "integer" }, { "minimum", 1 }, { "maximum", 258 } } }) }, { "description", "down/up/tap: documented key name, raw DirectInput scancode (1-255), or mouse button code (256-258 = mouseLeft / mouseRight / mouseMiddle)" } } },
+								{ "text", json{ { "type", "string" }, { "minLength", 1 }, { "description", "keyboard type: the text, as typed characters (up to 1024 UTF-16 units)" } } },
 								{ "owner", json{ { "type", "string" }, { "minLength", 1 }, { "maxLength", 128 }, { "description", "stable task/session owner; defaults to MCP session id or rest:anonymous" } } },
 								{ "durationMs", json{ { "type", "integer" }, { "minimum", 10 }, { "maximum", 10000 }, { "description", "keyboard: tap duration (default 50, max 5000); sequence tap/wait event duration. vrTrackedSet press: how long the buttons / stick stay held (default 100)" } } },
 								{ "maxHoldMs", json{ { "type", "integer" }, { "minimum", 100 }, { "maximum", keyboard::kMaximumMaxHoldMs }, { "description", "down safety lease (default 5000); automatic up at expiry. mouse move with overlay: how long overlays see that pointer" } } },
@@ -415,6 +459,7 @@ namespace dvb
 		if (!g_inputReady.load(std::memory_order_relaxed))
 			return;
 		(void)a_reason;
+		g_lifecycles.fetch_add(1, std::memory_order_acq_rel);
 		OverlayInput::ReleasePointer();
 		keyboard::ReleaseForLifecycle();
 	}

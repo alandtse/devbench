@@ -54,3 +54,10 @@ def test_keyboard_input_status_is_safe_without_player(client, tool_schema):
     }, body
     assert isinstance(body.get("ready"), bool), body
     assert isinstance(body.get("held"), list), body
+
+
+def test_mouse_does_not_type(client, tool_schema):
+    desc = require_tool(tool_schema, "input")
+    require_enum(desc, "action", "type")
+    status, body = client.call("input", {"device": "mouse", "action": "type", "text": "x"})
+    assert status == 400, body
