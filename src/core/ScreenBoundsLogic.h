@@ -13,13 +13,13 @@ namespace dvb::ScreenBounds
 	{
 		std::array<double, 2> min{};
 		std::array<double, 2> max{};
-		double                nearest = 0;  ///< world units along the view to the nearest part in front of the camera
+		double                nearest = 0;  ///< world units along the view to the nearest part that counts, never under 1
 	};
 
 	/// The eight corners of a model-space box placed by a rotation, scale and position.
 	std::array<Vec3, 8> Corners(const Vec3& a_min, const Vec3& a_max, const std::array<Vec3, 3>& a_rotate, float a_scale, const Vec3& a_translate);
 
-	/// The rectangle round the part of the box in front of the camera; nullopt when none of it is.
+	/// The rectangle round the part of the box at least 1 world unit in front of the camera; nullopt when none of it is.
 	std::optional<Screen> Project(const WorldToCam& a_camera, const std::array<Vec3, 8>& a_corners);
 
 	/// Whether any of the rectangle lies on the picture, one seen edge-on included.

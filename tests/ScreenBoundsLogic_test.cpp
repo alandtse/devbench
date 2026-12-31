@@ -63,6 +63,14 @@ TEST_CASE("a box behind the camera is nowhere on the picture")
 	CHECK(!Project(kCamera, Cube(0, -110, 0)).has_value());
 }
 
+TEST_CASE("what is less than 1 unit in front of the camera is cut off")
+{
+	const auto plane = [](float a_depth) { return Project(kCamera, Corners({ -0.1f, 0, -0.1f }, { 0.1f, 0, 0.1f }, kUpright, 1.0f, { 0, a_depth, 0 })); };
+	CHECK(!plane(0.5f).has_value());
+	CHECK(plane(1.0f).has_value());
+	CHECK(Near(Project(kCamera, Cube(0, 0, 0))->nearest, 1));
+}
+
 TEST_CASE("a box round the camera covers the whole picture")
 {
 	const auto s = Project(kCamera, Cube(0, 0, 0));
