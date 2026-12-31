@@ -96,7 +96,7 @@ add_library(${PROJECT_NAME} SHARED
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
 
 target_embed_licenses(${PROJECT_NAME}
-	BUNDLED extern/FO4-CommonLib extern/openvr lib/cpp-mcp licenses/base64 licenses/cpp-httplib
+	BUNDLED "${CommonLibF4Path}" extern/openvr lib/cpp-mcp licenses/base64 licenses/cpp-httplib
 	# Helpers vcpkg needs to install Boost; they put no code in the DLL.
 	EXCLUDE boost-uninstall boost-vcpkg-helpers
 )
