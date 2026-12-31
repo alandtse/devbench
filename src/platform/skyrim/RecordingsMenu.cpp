@@ -377,6 +377,12 @@ namespace dvb::UI
 			logger::info("SKSE Menu Framework not installed; devbench in-game menu disabled.");
 			return;
 		}
+		// The framework header looks the DLL up while this plugin loads, which can be before the framework loads.
+		menuFramework = GetModuleHandle(L"SKSEMenuFramework");
+		if (!menuFramework) {
+			logger::warn("SKSE Menu Framework is installed but not loaded; devbench in-game menu disabled.");
+			return;
+		}
 		SKSEMenuFramework::SetSection("devbench");
 		SKSEMenuFramework::AddSectionItem("Recordings", RenderRecordings);
 		SKSEMenuFramework::AddSectionItem("Hotkeys", RenderHotkeys);
