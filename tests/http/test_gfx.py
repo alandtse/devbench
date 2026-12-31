@@ -74,7 +74,7 @@ def test_a_variable_whose_clip_was_removed_reads_as_undefined(client, gfx):
     # SkyUI's item card keeps ItemName while its quantity frame has no such text field. The engine converted that
     # reference through a null pointer. SkyUI is looked up in the load order: a gfx read that fails must not skip the test.
     mods = client.ok("inspect", {"kind": "mods"})
-    if "SkyUI_SE.esp" not in [p["name"] for p in mods["plugins"] + mods["lightPlugins"]]:
+    if "skyui_se.esp" not in [p["name"].lower() for p in mods["plugins"] + mods["lightPlugins"]]:
         pytest.skip("needs SkyUI")
     menu, card = "InventoryMenu", "_root.Menu_mc.itemCardFadeHolder.ItemCard_mc"
     client.ok("console", {"action": "exec", "command": "player.additem 1397d 5"})
