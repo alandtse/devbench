@@ -1,5 +1,5 @@
 """The keyboard and mouse through devbench's input tool: keys and mouse buttons queued into the game's own input queue
-(window focus does not matter), typed text and the menu cursor (Fallout 4, flat and VR).
+(window focus does not matter), typed text, and the menu cursor (Fallout 4, flat and VR).
 
 Keys and buttons are held as one owner: devbench releases a hold when its lease (max_hold_ms) runs out, on a load and
 on a new game, and release_all lets go of every key the owner holds.
@@ -119,8 +119,8 @@ class Keyboard(_Owned):
 
     def type(self, text: str) -> dict[str, Any]:
         """
-        Type text into the focused text field (Fallout 4: posted to the game's window as typed characters). A
-        character outside the system's code page arrives as '?'. A game without it raises DevbenchError.
+        Type text into the focused text field, as typed characters. Fallout 4 gets them through its window, where one
+        outside the system's code page arrives as '?'. A game without it raises DevbenchError.
         """
         return self._call("keyboard", "type", text=text)
 
