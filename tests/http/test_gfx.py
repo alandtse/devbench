@@ -72,15 +72,14 @@ def _read_object(client, menu, path, timeout=10.0):
 
 def test_a_variable_whose_clip_was_removed_reads_as_undefined(client, gfx):
     # SkyUI's item card keeps ItemName while its quantity frame has no such text field. The engine converted that
-    # reference through a null pointer.
+    # reference through a null pointer. SkyUI is looked up in the load order: a gfx read that fails must not skip the test.
+    mods = client.ok("inspect", {"kind": "mods"})
+    if "SkyUI_SE.esp" not in [p["name"] for p in mods["plugins"] + mods["lightPlugins"]]:
+        pytest.skip("needs SkyUI")
     menu, card = "InventoryMenu", "_root.Menu_mc.itemCardFadeHolder.ItemCard_mc"
     client.ok("console", {"action": "exec", "command": "player.additem 1397d 5"})
     client.ok("menu", {"action": "open", "name": menu})
     try:
-        status, body = _read_object(client, menu, card)
-        if status in (400, 404) and "menu not open" not in body["error"]:
-            pytest.skip("needs SkyUI's item card")
-        assert status == 200 and body["value"] == "<object>", (status, body)
         status, body = _read_object(client, menu, card + ".ItemName")
         assert status == 200 and body["value"] == "<object>", (status, body)
         client.ok("gfx", {"op": "call", "menu": menu, "path": card + ".ShowQuantityMenu", "args": [5]})
