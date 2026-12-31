@@ -23,6 +23,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
+#include <format>
 #include <future>
 #include <limits>
 #include <map>
@@ -96,7 +97,8 @@ namespace dvb
 		// SKSE tasks can run after input dispatch and lose events at the queue reset.
 		std::vector<RepeatingKey>                            g_repeatingKeys;
 		std::atomic<std::uint64_t>                           g_repeatCutoff{ 0 };
-		std::mutex                                           g_typingMutex;  // one text at a time: two would mix their letters at the polls
+		std::mutex                                           g_typingMutex;      // one text at a time: two would mix their letters at the polls
+		std::atomic<std::uint32_t>                           g_lifecycles{ 0 };  // loads and new games begun; a text that sees one more stops
 		std::mutex                                           g_inputTasksMutex;
 		std::vector<std::shared_ptr<MainThread::QueuedTask>> g_inputTasks;
 
@@ -188,8 +190,11 @@ namespace dvb
 			std::unique_lock lock(g_typingMutex, std::try_to_lock);
 			if (!lock.owns_lock())
 				throw ToolError(409, "a text is already being typed; retry when it finishes");
+			const auto lifecycle = g_lifecycles.load(std::memory_order_acquire);
 			for (std::size_t sent = 0; sent < units.size();) {
-				auto added = RunAtInputPoll([&units, sent]() -> json {
+				auto added = RunAtInputPoll([&units, sent, lifecycle]() -> json {
+					if (g_lifecycles.load(std::memory_order_acquire) != lifecycle)
+						throw ToolError(409, std::format("a load or new game stopped the typing after {} of {} units", sent, units.size()));
 					auto* queue = RE::BSInputEventQueue::GetSingleton();
 					if (!queue)
 						throw ToolError(503, "BSInputEventQueue unavailable");
@@ -454,6 +459,7 @@ namespace dvb
 		if (!g_inputReady.load(std::memory_order_relaxed))
 			return;
 		(void)a_reason;
+		g_lifecycles.fetch_add(1, std::memory_order_acq_rel);
 		OverlayInput::ReleasePointer();
 		keyboard::ReleaseForLifecycle();
 	}
