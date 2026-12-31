@@ -96,6 +96,7 @@ namespace dvb
 		// SKSE tasks can run after input dispatch and lose events at the queue reset.
 		std::vector<RepeatingKey>                            g_repeatingKeys;
 		std::atomic<std::uint64_t>                           g_repeatCutoff{ 0 };
+		std::mutex                                           g_typingMutex;  // one text at a time: two would mix their letters at the polls
 		std::mutex                                           g_inputTasksMutex;
 		std::vector<std::shared_ptr<MainThread::QueuedTask>> g_inputTasks;
 
@@ -183,7 +184,8 @@ namespace dvb
 		{
 			if (!kbhost::Ready())
 				throw ToolError(503, kbhost::NotReadyReason());
-			const auto units = TypedUnits(a_utf8);
+			const auto      units = TypedUnits(a_utf8);
+			std::lock_guard lock(g_typingMutex);
 			for (std::size_t sent = 0; sent < units.size();) {
 				auto added = RunAtInputPoll([&units, sent]() -> json {
 					auto* queue = RE::BSInputEventQueue::GetSingleton();
