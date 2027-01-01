@@ -4,14 +4,33 @@
 
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace dvb::ViewGeometry
 {
 	using Coverage::Vec3;
 
+	/// A counted reference to the engine's vertex and index memory, which it frees with the last one. Main thread.
+	class BufferHold
+	{
+	public:
+		explicit BufferHold(RE::BSGraphics::TriShape* a_buffers);
+		BufferHold(BufferHold&& a_other) noexcept :
+			m_buffers(std::exchange(a_other.m_buffers, nullptr)) {}
+		BufferHold& operator=(BufferHold&& a_other) noexcept
+		{
+			std::swap(m_buffers, a_other.m_buffers);
+			return *this;
+		}
+		~BufferHold();
+
+	private:
+		RE::BSGraphics::TriShape* m_buffers;
+	};
+
 	/// What it takes to work out a shape's triangles off the main thread. The engine's own vertex and index memory is
-	/// referenced, not copied: it lives as long as the geometry and the skin partition held here.
+	/// referenced, not copied: `holds` keeps it alive even when the shape is given other buffers meanwhile.
 	struct Snapshot
 	{
 		struct Part
@@ -24,14 +43,14 @@ namespace dvb::ViewGeometry
 			std::size_t          skinOffset = 0;  ///< of the weights and bone numbers in a vertex; used with bones only
 		};
 
-		RE::NiPointer<RE::BSGeometry>      geometry;
-		RE::NiPointer<RE::NiSkinPartition> partition;
-		std::vector<Part>                  parts;
-		RE::NiTransform                    world;
-		std::vector<RE::NiTransform>       bones;                 ///< skin to world, by bone number; empty for a rigid shape
-		std::vector<Vec3>                  dynamic;               ///< positions the CPU moves, in place of those in the vertices
-		RE::NiBound                        expected;              ///< in model space for a rigid shape, in world space for a skinned one
-		const char*                        unreadable = nullptr;  ///< why there are no triangles to read; null when there are
+		RE::NiPointer<RE::BSGeometry> geometry;
+		std::vector<BufferHold>       holds;
+		std::vector<Part>             parts;
+		RE::NiTransform               world;
+		std::vector<RE::NiTransform>  bones;                 ///< skin to world, by bone number; empty for a rigid shape
+		std::vector<Vec3>             dynamic;               ///< positions the CPU moves, in place of those in the vertices
+		RE::NiBound                   expected;              ///< in model space for a rigid shape, in world space for a skinned one
+		const char*                   unreadable = nullptr;  ///< why there are no triangles to read; null when there are
 	};
 
 	/// Main thread.

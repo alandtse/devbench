@@ -1,6 +1,7 @@
 #include "AssetFiles.h"
 
 #include "core/GameText.h"
+#include "core/TextCase.h"
 
 #include <RE/A/ArchiveStream.h>
 #include <RE/B/BSResourceNiBinaryStream.h>
@@ -41,7 +42,7 @@ namespace dvb::AssetFiles
 				return std::nullopt;
 			const std::string_view path(name.c_str());
 			const auto             file = path.substr(path.find_last_of("\\/") + 1);
-			if (file.size() < 4 || _strnicmp(file.data() + file.size() - 4, ".bsa", 4) != 0)
+			if (!EndsWithNoCase(file, ".bsa"))
 				return std::nullopt;
 			return FromGame(file);
 		}

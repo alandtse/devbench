@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <intrin.h>
 
 namespace dvb::ViewGeometry
 {
@@ -97,7 +98,6 @@ namespace dvb::ViewGeometry
 				a_out.unreadable = "no skin data";
 				return;
 			}
-			a_out.partition = a_skin->skinPartition;
 			a_out.bones.resize(bones);
 			for (std::uint32_t i = 0; i < bones; ++i) {
 				const auto* world = a_skin->boneWorldTransforms ? a_skin->boneWorldTransforms[i] : nullptr;
@@ -116,7 +116,7 @@ namespace dvb::ViewGeometry
 						continue;
 					}
 				}
-				const auto* buffers = source.buffData;
+				auto* buffers = source.buffData;
 				if (!buffers || !buffers->rawVertexData || !buffers->rawIndexData)
 					continue;
 				Snapshot::Part part{
@@ -127,8 +127,10 @@ namespace dvb::ViewGeometry
 					.indexCount = std::size_t{ source.triangles } * 3,
 					.skinOffset = buffers->vertexDesc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_SKINNING),
 				};
-				if (buffers->vertexDesc.HasFlag(RE::BSGraphics::Vertex::VF_SKINNED) && part.skinOffset + kSkinBytes <= part.stride)
+				if (buffers->vertexDesc.HasFlag(RE::BSGraphics::Vertex::VF_SKINNED) && part.skinOffset + kSkinBytes <= part.stride) {
+					a_out.holds.emplace_back(buffers);
 					a_out.parts.push_back(part);
+				}
 			}
 			a_out.expected = a_geometry->worldBound;
 			if (off == count)
@@ -136,7 +138,7 @@ namespace dvb::ViewGeometry
 			else if (a_out.parts.empty())
 				a_out.unreadable = "no vertex data in memory";
 			else if (auto* dynamic = a_geometry->AsDynamicTriShape())
-				TakeDynamic(dynamic, a_out.parts.front().vertexCount, a_out);
+				TakeDynamic(dynamic, std::ranges::max(a_out.parts, {}, &Snapshot::Part::vertexCount).vertexCount, a_out);
 		}
 
 		Vec3 Skin(const Snapshot& a_snapshot, const std::uint8_t* a_skin, const RE::NiPoint3& a_point)
@@ -163,6 +165,21 @@ namespace dvb::ViewGeometry
 		}
 	}
 
+	BufferHold::BufferHold(RE::BSGraphics::TriShape* a_buffers) :
+		m_buffers(a_buffers)
+	{
+		_InterlockedIncrement(reinterpret_cast<volatile long*>(&m_buffers->refCount));
+	}
+
+	BufferHold::~BufferHold()
+	{
+		if (!m_buffers)
+			return;
+		using func_t = void(void*, RE::BSGraphics::TriShape*);
+		static REL::Relocation<func_t> release{ RELOCATION_ID(75480, 77267) };
+		release(nullptr, m_buffers);
+	}
+
 	Snapshot Take(RE::BSGeometry* a_geometry)
 	{
 		Snapshot out;
@@ -173,8 +190,8 @@ namespace dvb::ViewGeometry
 			TakeSkinned(a_geometry, skin, out);
 			return out;
 		}
-		auto*       shape = a_geometry->AsTriShape();
-		const auto* buffers = data.rendererData;
+		auto* shape = a_geometry->AsTriShape();
+		auto* buffers = data.rendererData;
 		if (!shape || !buffers) {
 			out.unreadable = "not a triangle mesh";
 			return out;
@@ -183,6 +200,7 @@ namespace dvb::ViewGeometry
 			out.unreadable = "no vertex data in memory";
 			return out;
 		}
+		out.holds.emplace_back(buffers);
 		const auto&    counts = shape->GetTrishapeRuntimeData();
 		Snapshot::Part whole{
 			.vertices = buffers->rawVertexData,

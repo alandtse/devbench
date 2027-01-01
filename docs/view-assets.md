@@ -31,7 +31,7 @@ belongs to no reference (land, distant land and objects, grass, water, sky), and
 | `coverage`                         | `complete`, `truncatedBy`, `nodesVisited`, `notCovered`, `reliability`                                  |
 
 An object has `category`, `ref` and `base` (null for what belongs to no reference; then `node` names the scene node),
-`mesh`, `state`, `share`, `drawnShare` (hidden parts included), `behindSeeThrough`, `screen` (as in `refs`) and `shapes`.
+`mesh`, `state`, `share`, `drawnShare` (hidden parts included), `behindSeeThrough`, `screen` (as in `refs`, or null) and `shapes`.
 Every form carries `plugin`, where it comes from, and `lastPlugin`, the last plugin to override it. Water adds `water`;
 land adds `cell` and `landTextures`, each with its texture set and the grass that can grow on it.
 
@@ -64,14 +64,14 @@ Items of `meshes` and `textures` are `{ path, share, objects, slots?, file }`. A
 devbench draws the real triangles of every shape in view into a small picture of its own, on the processor and off the main
 thread, and counts the samples each shape wins.
 
-- `hidden` means solid surfaces cover every sample of it.
+- `hidden` means solid surfaces cover every sample of it. Of two solid surfaces in exactly the same place, one counts as hidden.
 - `visible` and `partly` are upper bounds. Foliage, fences, hair, glass, smoke, fog and water hide nothing here, since
   their holes are not known. `behindSeeThrough` is the share of a solid surface that lies behind foliage-like surfaces or water.
-- `tooSmall` falls between the samples, or only its undrawn back faces the camera.
+- `tooSmall` covers fewer than two samples, or only its undrawn back faces the camera.
 - `outside` is counted but never listed: its bounds touch the view, its triangles do not.
 - `sky` is the state of the sky's own shapes; how much sky shows is `share` in the `sky` key.
 - `unknown` could not be drawn: grass and distant trees, whose places only the graphics card has, particles, and meshes without vertex
-  data in memory. They come with a rectangle.
+  data in memory. They come with a rectangle where their bounds allow one.
 - Near land is drawn from the cell's own height map, since only the graphics card has its vertices.
 - Distant land is lowered inside the loaded cells, as the game's shader does, so it does not hide the real ground there.
 - Shares in the summaries add up overlapping shapes and stop at 1. A shape that uses one file in several slots counts once.

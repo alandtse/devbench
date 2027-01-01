@@ -49,6 +49,7 @@ namespace dvb::ViewAssets
 		constexpr auto          kPictureTime = 6s;  // listener thread
 		constexpr auto          kFilesTime = 10s;   // listener thread
 		constexpr float         kStandInPushBack = 0.01f;
+		constexpr const char*   kOutOfTime = "out of time";
 		constexpr float         kLandLODDrop = 230.0f;  // the game's vertex shader lowers distant land this far inside the loaded cells
 		constexpr float         kCellSize = 4096.0f;
 		constexpr std::uint32_t kNone = 0xFFFFFFFF;
@@ -226,6 +227,8 @@ namespace dvb::ViewAssets
 					a_out.push_back({ std::move(name), a_use });
 		}
 
+		json PathJson(const std::string& a_path) { return a_path.empty() ? json(nullptr) : json(a_path); }
+
 		json IdentifyWithPlugins(const RE::TESForm* a_form)
 		{
 			if (!a_form)
@@ -316,7 +319,7 @@ namespace dvb::ViewAssets
 			return state == 3 || state == 4 ? a_layer->block : nullptr;
 		}
 
-		LodIndex IndexTerrain()
+		LodIndex IndexTerrain(std::vector<std::string>& a_truncatedBy)
 		{
 			LodIndex    out;
 			const auto* manager = RE::BGSTerrainManager::GetActiveManager();
@@ -346,6 +349,8 @@ namespace dvb::ViewAssets
 						if (group && group->geometry)
 							out[group->geometry.get()] = { Category::kTreeLOD, {}, std::format("textures\\terrain\\{0}\\trees\\{0}TreeLOD.dds", name) };
 			}
+			if (!stack.empty())
+				a_truncatedBy.push_back("terrainNodes");
 			return out;
 		}
 
@@ -426,7 +431,7 @@ namespace dvb::ViewAssets
 		{
 		public:
 			Walker(Scene& a_scene, Clock::time_point a_start) :
-				m_scene(a_scene), m_start(a_start), m_land(IndexLand(a_scene.loadedLand)), m_lod(IndexTerrain()), m_water(IndexWater()) {}
+				m_scene(a_scene), m_start(a_start), m_land(IndexLand(a_scene.loadedLand)), m_lod(IndexTerrain(a_scene.truncatedBy)), m_water(IndexWater()) {}
 
 			void Walk(std::vector<RE::NiAVObject*> a_roots)
 			{
@@ -535,6 +540,8 @@ namespace dvb::ViewAssets
 						return;
 				} else if (shape.undrawn && !sky) {
 					screen = RoundBound(m_scene.camera, shape.bound);
+					if (shape.bound.radius > 0.0f && (!screen || !ScreenBounds::InFrame(*screen)))
+						return;
 				}
 
 				shape.object = ObjectFor(a_geometry, a_ref, category);
@@ -678,7 +685,7 @@ namespace dvb::ViewAssets
 			};
 			const auto skip = [&](Object& a_object, Shape& a_shape) {
 				a_shape.drawn = false;
-				a_shape.undrawn = "out of time";
+				a_shape.undrawn = kOutOfTime;
 				Join(a_object.screen, RoundBound(a_scene.camera, a_shape.bound));
 			};
 			const auto read = [&](Shape& a_shape) {
@@ -718,7 +725,12 @@ namespace dvb::ViewAssets
 						skip(object, shape);
 						continue;
 					}
-					for (const auto& mesh : read(shape))
+					const auto meshes = read(shape);
+					if (shape.snapshot.unreadable) {
+						shape.drawn = false;
+						shape.undrawn = shape.snapshot.unreadable;
+					}
+					for (const auto& mesh : meshes)
 						picture.Overlay(surfaceOf(index), mesh.points, mesh.indices);
 				}
 			}
@@ -943,7 +955,7 @@ namespace dvb::ViewAssets
 				std::unordered_map<std::string, const RE::BGSHeadPart*> out;
 				if (auto* data = RE::TESDataHandler::GetSingleton())
 					for (const auto* part : data->GetFormArray<RE::BGSHeadPart>())
-						if (part && part->formEditorID.c_str())
+						if (part && !part->formEditorID.empty())
 							out.emplace(part->formEditorID.c_str(), part);
 				return out;
 			}();
@@ -1000,7 +1012,7 @@ namespace dvb::ViewAssets
 				a_shape.part = json{
 					{ "kind", "head" },
 					{ "headPart", IdentifyWithPlugins(head) },
-					{ "headFile", file.empty() ? json(nullptr) : json(file) },
+					{ "headFile", PathJson(file) },
 				};
 				a_shape.headFile = file;
 				AddPlugins(a_shape.plugins, head, "head");
@@ -1015,7 +1027,7 @@ namespace dvb::ViewAssets
 			json grass = json::array();
 			for (const auto* plant : a_texture->textureGrassList)
 				if (plant)
-					grass.push_back({ { "form", IdentifyWithPlugins(plant) }, { "mesh", AssetPath(TextOf(plant->GetModel()), "meshes") } });
+					grass.push_back({ { "form", IdentifyWithPlugins(plant) }, { "mesh", PathJson(AssetPath(TextOf(plant->GetModel()), "meshes")) } });
 			return json{ { "form", IdentifyWithPlugins(a_texture) }, { "textureSet", IdentifyWithPlugins(a_texture->textureSet) }, { "grass", std::move(grass) } };
 		}
 
@@ -1048,6 +1060,8 @@ namespace dvb::ViewAssets
 						texture.path = object.lodTexture;
 						texture.from = "convention";
 					}
+			if (object.category == Category::kTreeLOD && a_shape.textures.empty())
+				a_shape.textures.push_back({ .slot = "base", .path = object.lodTexture, .from = "convention" });
 			if (auto* actor = object.ref ? object.ref->As<RE::Actor>() : nullptr)
 				ReadActorPart(actor, a_shape);
 		}
@@ -1083,7 +1097,7 @@ namespace dvb::ViewAssets
 				out["base"] = nullptr;
 				out["node"] = a_object.node;
 			}
-			out["mesh"] = a_object.mesh.empty() ? json(nullptr) : json(a_object.mesh);
+			out["mesh"] = PathJson(a_object.mesh);
 			if (a_object.category == Category::kWater)
 				out["water"] = IdentifyWithPlugins(a_object.water);
 			if (a_object.category == Category::kLand) {
@@ -1133,7 +1147,7 @@ namespace dvb::ViewAssets
 				out["textures"].push_back(TextureJson(texture));
 			if (!shape.part.is_null()) {
 				out["part"] = shape.part;
-				out["part"]["mesh"] = shape.mesh.empty() ? json(nullptr) : json(shape.mesh);
+				out["part"]["mesh"] = PathJson(shape.mesh);
 			}
 			return out;
 		}
@@ -1192,7 +1206,9 @@ namespace dvb::ViewAssets
 			add("grass and distant trees", "drawn as many copies whose places are only on the graphics card: listed with a rectangle, no share",
 				count([](const Shape& s) { return s.undrawn && std::string_view(s.undrawn) == "instanced"; }));
 			add("other shapes without triangles to read", "particles, and meshes whose data only the graphics card holds: listed with a rectangle, no share",
-				count([](const Shape& s) { return s.undrawn && std::string_view(s.undrawn) != "instanced" && std::string_view(s.undrawn) != "sky"; }));
+				count([](const Shape& s) { return s.undrawn && s.undrawn != kOutOfTime && std::string_view(s.undrawn) != "instanced" && std::string_view(s.undrawn) != "sky"; }));
+			add("shapes not reached", "the time for the picture ran out: listed with a rectangle, no share",
+				count([](const Shape& s) { return s.undrawn == kOutOfTime; }));
 			if (a_scene.firstPerson)
 				out.push_back({ { "what", "first-person arms and weapon" }, { "why", "drawn with a camera of their own" }, { "shapes", nullptr } });
 			out.push_back({ { "what", "menus, HUD, screen effects and what a plugin draws itself" }, { "why", "not in the scene graph" }, { "shapes", nullptr } });
@@ -1263,7 +1279,7 @@ namespace dvb::ViewAssets
 			for (const auto index : listed) {
 				rows.emplace_back(index, kNone);
 				for (const auto shape : scene.objects[index].shapes)
-					if (a_request.includeHidden || counted(shape))
+					if (counted(shape) || (a_request.includeHidden && ViewAssetsLogic::State(picture.Shapes()[shape], true) != "outside"))
 						rows.emplace_back(index, shape);
 			}
 			OnMainThread(a_scene, rows.size(), [rows](Scene& s, std::size_t i) {
