@@ -20,9 +20,10 @@ namespace dvb::MenuEntries
 
 		struct Found
 		{
-			std::string               menu;
-			std::vector<List>         lists;
-			std::vector<RE::GFxValue> clips;  ///< the list object of each entry in `lists`
+			std::string                menu;
+			RE::GPtr<RE::GFxMovieView> movie;  ///< before the values that live in it
+			std::vector<List>          lists;
+			std::vector<RE::GFxValue>  clips;  ///< the list object of each entry in `lists`
 		};
 
 		struct Clip
@@ -76,6 +77,12 @@ namespace dvb::MenuEntries
 			return true;
 		}
 
+		// The race menu's lists: no row to press, its pages, races and sliders follow the highlighted row.
+		bool FollowsHighlight(const RE::GFxValue& a_list)
+		{
+			return !a_list.HasMember("doSetSelectedIndex") && a_list.HasMember("moveListDown") && a_list.HasMember("UpdateList") && a_list.HasMember("dispatchEvent");
+		}
+
 		Entry ReadEntry(const RE::GFxValue& a_entry, int a_index)
 		{
 			if (!a_entry.IsObject())
@@ -100,12 +107,15 @@ namespace dvb::MenuEntries
 		public:
 			explicit Filter(const RE::GFxValue& a_list) :
 				m_vanilla(Member(a_list, "filterer")),
-				m_skyui(Member(Member(a_list, "listEnumeration"), "_filteredData").IsArray()) {}
+				m_skyui(Member(Member(a_list, "listEnumeration"), "_filteredData").IsArray()),
+				m_page(Member(a_list, "iItemFilter")) {}
 
 			bool Shows(const RE::GFxValue& a_entry)
 			{
 				if (m_skyui)
 					return Member(a_entry, "filteredIndex").IsNumber();
+				if (const auto flag = Member(a_entry, "filterFlag"); m_page.IsNumber() && flag.IsNumber())  // the race menu's sliders
+					return (static_cast<std::int64_t>(flag.GetNumber()) & static_cast<std::int64_t>(m_page.GetNumber())) != 0;
 				RE::GFxValue matches;
 				return !m_vanilla.IsObject() || !m_vanilla.Invoke("EntryMatchesFilter", &matches, &a_entry, 1) || !matches.IsBool() || matches.GetBool();
 			}
@@ -113,6 +123,7 @@ namespace dvb::MenuEntries
 		private:
 			RE::GFxValue m_vanilla;
 			bool         m_skyui;
+			RE::GFxValue m_page;
 		};
 
 		// The game's lists and SkyUI's both keep their entries in `entryList`; only the name of the selection differs.
@@ -128,7 +139,7 @@ namespace dvb::MenuEntries
 				return false;
 			a_out.path = a_clip.path;
 			a_out.selected = static_cast<int>(selected.GetNumber());
-			a_out.acceptsInput = a_clip.value.HasMember("doSetSelectedIndex") && a_clip.value.HasMember("onItemPress") &&
+			a_out.acceptsInput = ((a_clip.value.HasMember("doSetSelectedIndex") && a_clip.value.HasMember("onItemPress")) || FollowsHighlight(a_clip.value)) &&
 			                     !IsTrue(Member(a_clip.value, "bDisableInput")) && !IsTrue(Member(a_clip.value, "disableInput")) && AllowsProgress(a_clip.value);
 			Filter     filter(a_clip.value);
 			const auto size = entries.GetArraySize();
@@ -179,6 +190,11 @@ namespace dvb::MenuEntries
 						clips.push_back({ a_member, clip.path + '.' + a_name });
 				});
 			}
+			// The race menu's lists stay on screen behind the field for the name, which has the focus then.
+			if (std::ranges::none_of(a_out.lists, &List::focused))
+				for (std::size_t i = 0; i < a_out.lists.size(); ++i)
+					if (FollowsHighlight(a_out.clips[i]))
+						a_out.lists[i].acceptsInput = false;
 		}
 
 		std::vector<List> MessageBoxButtons()
@@ -205,6 +221,7 @@ namespace dvb::MenuEntries
 				if (!menu || !menu->uiMovie)
 					throw ToolError(404, "menu not open: " + a_name);
 				out.menu = a_name;
+				out.movie = menu->uiMovie;
 				FindLists(menu->uiMovie.get(), out);
 				return out;
 			}
@@ -216,6 +233,7 @@ namespace dvb::MenuEntries
 				if (name == ui->menuMap.end() || Modal::IsBenign(name->first.c_str()))
 					continue;
 				out.menu = name->first.c_str();
+				out.movie = menu->uiMovie;
 				FindLists(menu->uiMovie.get(), out);
 				if (!out.lists.empty() || menu->Modal())
 					return out;
@@ -224,8 +242,31 @@ namespace dvb::MenuEntries
 			return out;
 		}
 
-		void Press(RE::GFxValue& a_list, int a_index)
+		// What an arrow key does to such a list, straight to the row.
+		void Highlight(RE::GFxMovieView* a_movie, RE::GFxValue& a_list, int a_index)
 		{
+			const RE::GFxValue index(static_cast<double>(a_index));
+			a_list.SetMember("selectedIndex", index);
+			a_list.Invoke("UpdateList");
+			a_list.Invoke("UpdateList");  // the first one rounds the slider's value to the step of the slider shown before
+			List now;
+			if (!ReadList({ a_list, {} }, now) || now.selected != a_index)
+				throw ToolError(409, "the list did not accept the selection");
+			RE::GFxValue event;
+			RE::GFxValue entry;
+			a_movie->CreateObject(&event);
+			Member(a_list, "entryList").GetElement(static_cast<std::uint32_t>(a_index), &entry);
+			event.SetMember("type", RE::GFxValue("listMovedDown"));
+			event.SetMember("index", index);
+			event.SetMember("entry", entry);
+			if (!a_list.Invoke("dispatchEvent", nullptr, &event, 1))
+				throw ToolError(422, "the entry was selected but the menu was not told");
+		}
+
+		void Press(RE::GFxMovieView* a_movie, RE::GFxValue& a_list, int a_index)
+		{
+			if (FollowsHighlight(a_list))
+				return Highlight(a_movie, a_list, a_index);
 			// Menus ignore a "mouse" press (0) on an entry that is not under the pointer.
 			const RE::GFxValue keyboard(1.0);
 			const RE::GFxValue args[]{ RE::GFxValue(static_cast<double>(a_index)), keyboard };
@@ -278,7 +319,7 @@ namespace dvb::MenuEntries
 		return OnUiThread([text, name, list, index]() -> json {
 			auto       found = Find(name);
 			const auto match = MenuEntries::Find(found.lists, text, list, index);
-			Press(found.clips[match.list], found.lists[match.list].entries[match.entry].index);
+			Press(found.movie.get(), found.clips[match.list], found.lists[match.list].entries[match.entry].index);
 			return Report(found.menu, found.lists, match);
 		});
 	}
