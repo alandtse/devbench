@@ -9,6 +9,7 @@
 #include "Capture.h"
 #include "ConsoleLogCapture.h"
 #include "DrawStats.h"
+#include "FormIdentity.h"
 #include "FormLookup.h"
 #include "FormSearch.h"
 #include "FreeCamera.h"
@@ -26,6 +27,7 @@
 #include "SceneBudget.h"
 #include "TimeScaleControl.h"
 #include "Version.h"
+#include "ViewAssets.h"
 #include "core/ActorIdleLogic.h"
 #include "core/CameraFrameLogic.h"
 #include "core/DifficultyLogic.h"
@@ -52,6 +54,7 @@
 #include "core/ToolExtensions.h"
 #include "core/ToolRegistry.h"
 #include "core/VRInputState.h"
+#include "core/ViewAssetsLogic.h"
 
 #include <algorithm>
 #include <atomic>
@@ -1105,22 +1108,6 @@ namespace dvb
 			throw ToolError(504, std::format("wait still running after {} polls", maxPolls));
 		}
 
-		// Identify any form as { formId, formType, name, editorId } — CommonLib's RE'd accessors.
-		json IdentifyForm(const RE::TESForm* a_form)
-		{
-			if (!a_form)
-				return nullptr;
-			json j{
-				{ "formId", std::format("0x{:08X}", a_form->GetFormID()) },
-				{ "formType", std::string(RE::FormTypeToString(a_form->GetFormType())) },
-			};
-			if (const char* n = a_form->GetName(); n && *n)
-				j["name"] = FromGame(n);
-			if (const char* e = a_form->GetFormEditorID(); e && *e)
-				j["editorId"] = e;
-			return j;
-		}
-
 		// Identify a placed reference — the form's identity plus its base object and position.
 		// Actors get a live combat snapshot (health, stamina, attack state, level, hostility) so 'refs formType=Actor'
 		// is an actual check on the NPCs in the scene, not just their names.
@@ -1187,21 +1174,7 @@ namespace dvb
 			const auto  screen = ScreenBounds::Project(a_camera, corners);
 			if (!screen)
 				return json{ { "inFrame", false } };
-			return json{
-				{ "inFrame", ScreenBounds::InFrame(*screen) },
-				{ "share", ScreenBounds::Share(*screen) },
-				{ "min", screen->min },
-				{ "max", screen->max },
-				{ "nearest", screen->nearest },
-			};
-		}
-
-		ScreenBounds::WorldToCam WorldCamera()
-		{
-			const auto* camera = RE::Main::WorldRootCamera();
-			if (!camera)
-				throw ToolError(503, "no world camera (no loaded world?)");
-			return std::bit_cast<ScreenBounds::WorldToCam>(REL::Module::IsVR() ? camera->GetVRRuntimeData().worldToCam : camera->GetRuntimeData().worldToCam);
+			return ViewAssetsLogic::ScreenJson(screen);
 		}
 
 		// ---- lights: which NiLights hang under a reference's 3D, and whether the renderer uses them ----
@@ -2216,7 +2189,7 @@ namespace dvb
 				if (radius < 0.0)
 					throw ToolError(400, "inspect refs: 'radius' must be >= 0 (0 scans the whole loaded grid)");
 				return MainThread::RunAndWait([=]() -> json {
-					const auto camera = onScreen ? std::optional(WorldCamera()) : std::nullopt;
+					const auto camera = onScreen ? std::optional(ViewAssets::WorldCamera()) : std::nullopt;
 					const auto identify = [&](RE::TESObjectREFR* r) {
 						json j = IdentifyRef(r);
 						if (camera && r)
@@ -2289,6 +2262,8 @@ namespace dvb
 
 			if (kind == "ray")
 				return RayCast::Handle(a_args);
+			if (kind == "assets")
+				return ViewAssets::Handle(a_args);
 
 			// 'registrants': who has requested the C-ABI interface, and what they registered
 			// through it — the human/agent-facing view of the ledger HostApi keeps. `capabilities`
@@ -2352,7 +2327,7 @@ namespace dvb
 			if (auto entry = ToolExtensions::Find("inspect", kind))
 				return entry->handler(a_ctx.rawArgs ? *a_ctx.rawArgs : a_args, a_ctx);
 
-			throw ToolError(400, std::format("unknown kind '{}' (state|vm|scene|mods|player|inventory|quests|effects|refs|lights|draws|registrants|screenshots|extensions, or a registered kind — see inspect kind=extensions)", kind));
+			throw ToolError(400, std::format("unknown kind '{}' (state|vm|scene|mods|player|inventory|quests|effects|refs|ray|assets|lights|nodes|budget|draws|registrants|screenshots|extensions, or a registered kind — see inspect kind=extensions)", kind));
 		}
 
 		// camera: read or set the player camera point of view, so a recording can capture the
@@ -3492,6 +3467,20 @@ namespace dvb
 				"in skipped; exhausted=true means that limit was reached, so what lies beyond is unknown. After an ignored hit a cast "
 				"resumes 1 unit further, after a hit listed by 'repeat' 2 units, so a second surface closer than that is missed. Only "
 				"collision is seen, not effects, grass or LOD. "
+				"'assets' → the meshes and textures the current view draws (in VR the view between the eyes), without changing "
+				"anything: { schema, vr, picture, counts, sky, cell, matched, returned, truncated, objects:[{ category (reference | actor | tree | "
+				"land | grass | landLod | objectLod | treeLod | water | sky | effect | other), ref, base (each with plugin, where the form "
+				"comes from, and lastPlugin, the last to override it), mesh, state, share, drawnShare, behindSeeThrough, screen (as in refs), "
+				"shapes:[{ node, shader, feature, solid, state, share, textureSet, textures:[{ slot, path, from, loaded, setPath? }], part? }], "
+				"landTextures? }], meshes, textures, plugins (each { total, truncated, items } by share; a plugin has uses), coverage }. An actor's "
+				"skin, armor, hair and head parts are separate shapes, named in part. Textures are read from the live materials, so swaps "
+				"are included; from says whether the path is the texture's own name or its texture set's, and setPath what the set names when "
+				"the material holds something else. state: visible | partly | hidden | tooSmall | sky | unknown, share: the part of the picture "
+				"it fills. They come from drawing the real triangles of each shape into a small picture, so 'hidden' is certain, while "
+				"'visible' is an upper bound: foliage, glass, smoke and water hide nothing here. Grass, distant trees and "
+				"particles are listed with a rectangle but state unknown; coverage.notCovered says what else is missing. 'files' adds where "
+				"each listed file is loaded from: file { source (loose | archive | missing | other), archive? }. Objects hidden or too small "
+				"are only counted unless 'includeHidden'. The scene is read on the main thread in short steps, the rest takes a second or more off it. "
 				"'draws' → what the frames since the counting window began drew, per frame: { frames, seconds, fps, "
 				"frameMs (Present to Present), gpu:{timed, framesTimed, framesLost, frameMs}, passes:[{pass (main|sunShadows|spotShadows|"
 				"pointShadows), objects, objectsByShader (SetupGeometry calls per BSShader type); shadow passes add renders, "
@@ -3533,14 +3522,14 @@ namespace dvb
 				"'extensions' lists those registered kinds + descriptors, and kind=<registered> dispatches.";
 			inspect.description += RegisteredExtensionSummary("inspect", "kinds");
 			inspect.readOnly = true;
-			json kinds = json::array({ "state", "health", "vm", "scene", "mods", "player", "inventory", "quests", "effects", "refs", "ray", "lights", "nodes", "budget", "draws", "registrants", "screenshots", "extensions" });
+			json kinds = json::array({ "state", "health", "vm", "scene", "mods", "player", "inventory", "quests", "effects", "refs", "ray", "assets", "lights", "nodes", "budget", "draws", "registrants", "screenshots", "extensions" });
 			for (const auto& k : ToolExtensions::Keys("inspect"))
 				if (std::find(kinds.begin(), kinds.end(), json(k)) == kinds.end())
 					kinds.push_back(k);
 			inspect.inputSchema = json{
 				{ "type", "object" },
 				{ "properties", json{
-									{ "kind", json{ { "type", "string" }, { "enum", kinds }, { "description", "state | health | vm | scene | mods | player | inventory | quests | effects | refs | ray | lights | nodes | budget | draws | registrants | screenshots | extensions (health answers off-thread for liveness+identity; or a registered mod kind — listed here + via kind=extensions)" } } },
+									{ "kind", json{ { "type", "string" }, { "enum", kinds }, { "description", "state | health | vm | scene | mods | player | inventory | quests | effects | refs | ray | assets | lights | nodes | budget | draws | registrants | screenshots | extensions (health answers off-thread for liveness+identity; or a registered mod kind — listed here + via kind=extensions)" } } },
 									{ "formId", json{ { "type", "string" }, { "description", "refs: identify this form; inventory: the container ref to read (default player); effects: the actor to read (default player); lights/nodes/budget: the reference whose 3D to read (default player) (hex formId, e.g. 0x14, or EditorID)" } } },
 									{ "selected", json{ { "type", "boolean" }, { "description", "refs/lights/budget: use the console-selected / crosshair ref instead" } } },
 									{ "scope", json{ { "type", "string" }, { "enum", json::array({ "ref", "scene", "cell" }) }, { "description", "lights: 'ref' (default) reads one reference's 3D; 'scene' lists every light the renderer is using, nearest the player first, each with the reference it hangs under; budget: 'ref' (default) or 'cell' (every loaded reference in the player's cell); any other value is refused (400)" } } },
@@ -3548,7 +3537,9 @@ namespace dvb
 									{ "model", json{ { "type", "string" }, { "description", "refs enumerate: keep only refs whose base object's mesh path contains this substring (case-insensitive, e.g. 'wrcity01'); matches statics and furniture, not actors" } } },
 									{ "radius", json{ { "type", "number" }, { "description", "refs enumerate: only refs within this distance of the player (0 = whole loaded grid); lights scope=scene: only lights within it (0 = no limit)" } } },
 									{ "onScreen", json{ { "type", "boolean" }, { "description", "refs: add screen, where the bounds land on the picture; enumerate: keep only refs in the frame" } } },
-									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000); budget scope=cell: refs listed (default 20)" } } },
+									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000); assets: objects, and entries of each summary (default 100; 0..5000); budget scope=cell: refs listed (default 20)" } } },
+									{ "includeHidden", json{ { "type", "boolean" }, { "description", "assets: also list the objects and shapes that are hidden or too small to see (default false: only counted)" } } },
+									{ "files", json{ { "type", "boolean" }, { "description", "assets: look up whether each listed mesh and texture is a loose file or in an archive, and which (default true)" } } },
 									{ "filter", json{ { "type", "string" }, { "description", "nodes: keep only nodes whose name contains this text (case-insensitive)" } } },
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
 									{ "rays", json{ { "type", "array" }, { "items", json{ { "type", "array" }, { "items", json{ { "type", "number" } } } } }, { "description", "ray: [[fx,fy,fz,tx,ty,tz], ...] in world units, at most 8192 rays, coordinates within +-1e7; with 'around': points [x,y,z]" } } },
