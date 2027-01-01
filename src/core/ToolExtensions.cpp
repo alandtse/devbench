@@ -1,7 +1,8 @@
 #include "core/ToolExtensions.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
-#include <cctype>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -10,12 +11,6 @@ namespace dvb::ToolExtensions
 {
 	namespace
 	{
-		std::string Lower(std::string a_s)
-		{
-			std::transform(a_s.begin(), a_s.end(), a_s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return a_s;
-		}
-
 		// Per base tool: lowercased key → entry, and lowercased key → original display key.
 		struct Bucket
 		{
@@ -37,8 +32,8 @@ namespace dvb::ToolExtensions
 	bool Register(std::string a_baseTool, std::string a_key, json a_descriptor, ToolHandler a_handler)
 	{
 		const std::string original = a_baseTool;
-		const std::string tool = Lower(a_baseTool);
-		const std::string key = Lower(a_key);
+		const std::string tool = ToLower(a_baseTool);
+		const std::string key = ToLower(a_key);
 		ChangeListener    onChange;
 		bool              replaced;
 		{
@@ -56,8 +51,8 @@ namespace dvb::ToolExtensions
 
 	std::optional<Entry> Find(std::string_view a_baseTool, std::string_view a_key)
 	{
-		const std::string           tool = Lower(std::string(a_baseTool));
-		const std::string           key = Lower(std::string(a_key));
+		const std::string           tool = ToLower(a_baseTool);
+		const std::string           key = ToLower(a_key);
 		std::lock_guard<std::mutex> lock(g_mutex);
 		const auto                  t = g_tools.find(tool);
 		if (t == g_tools.end())
@@ -70,7 +65,7 @@ namespace dvb::ToolExtensions
 
 	std::vector<std::string> Keys(std::string_view a_baseTool)
 	{
-		const std::string           tool = Lower(std::string(a_baseTool));
+		const std::string           tool = ToLower(a_baseTool);
 		std::lock_guard<std::mutex> lock(g_mutex);
 		std::vector<std::string>    out;
 		const auto                  t = g_tools.find(tool);

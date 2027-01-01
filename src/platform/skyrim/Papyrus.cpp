@@ -4,6 +4,7 @@
 #include "core/Json.h"
 #include "core/MainThread.h"
 #include "core/PapyrusDefaults.h"
+#include "core/TextCase.h"
 #include "core/ToolRegistry.h"
 
 #include <algorithm>
@@ -28,12 +29,6 @@ namespace dvb::Papyrus
 			if (!vm)
 				throw ToolError(503, "Papyrus VM unavailable (game not far enough loaded?)");
 			return vm;
-		}
-
-		std::string Lower(std::string a_s)
-		{
-			std::transform(a_s.begin(), a_s.end(), a_s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return a_s;
 		}
 
 		std::string Str(const char* a_s) { return a_s ? std::string(a_s) : std::string{}; }
@@ -310,12 +305,11 @@ namespace dvb::Papyrus
 		// param types so form args can be packed to the declared (possibly base) param class.
 		const BSScript::IFunction* FindFunction(BSScript::ObjectTypeInfo* a_type, std::string_view a_name, bool a_global)
 		{
-			const std::string needle = Lower(std::string(a_name));
 			for (auto* t = a_type; t; t = t->GetParent()) {
 				const std::uint32_t n = a_global ? t->GetNumGlobalFuncs() : t->GetNumMemberFuncs();
 				for (std::uint32_t i = 0; i < n; ++i) {
 					const auto& f = a_global ? t->GetGlobalFuncIter()[i].func : t->GetMemberFuncIter()[i].func;
-					if (f && f->GetName().c_str() && Lower(std::string(f->GetName().c_str())) == needle)
+					if (f && f->GetName().c_str() && EqualsNoCase(f->GetName().c_str(), a_name))
 						return f.get();
 				}
 				if (a_global)
@@ -399,7 +393,6 @@ namespace dvb::Papyrus
 			const int         limit = a_args.value("limit", 200);
 			return MainThread::RunAndWait([filter, limit]() -> json {
 				auto*                    vm = GetVM();
-				const std::string        needle = Lower(filter);
 				std::vector<std::string> names;
 				int                      total = 0;
 				{
@@ -408,7 +401,7 @@ namespace dvb::Papyrus
 						std::string name = Str(entry.first.c_str());
 						if (name.empty())
 							continue;
-						if (!needle.empty() && Lower(name).find(needle) == std::string::npos)
+						if (!ContainsNoCase(name, filter))
 							continue;
 						++total;
 						if (static_cast<int>(names.size()) < limit)

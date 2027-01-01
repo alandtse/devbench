@@ -1,8 +1,9 @@
 #include "core/FilesLogic.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <cstdint>
 #include <fstream>
 
@@ -11,11 +12,6 @@ namespace dvb::FilesLogic
 	namespace
 	{
 		constexpr std::string_view kBase64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-		char Lower(char a_c)
-		{
-			return static_cast<char>(std::tolower(static_cast<unsigned char>(a_c)));
-		}
 
 		/// Wildcard matching with one remembered star, so a long pattern neither recurses nor
 		/// takes exponential time: a_isStar items match any run, a_one the rest.
@@ -47,7 +43,7 @@ namespace dvb::FilesLogic
 		/// '?' one character. Case is ignored, as Windows ignores it.
 		bool SegmentMatch(std::string_view a_pattern, std::string_view a_text)
 		{
-			return Wildcard(a_pattern, a_text, [](char a_c) { return a_c == '*'; }, [](char a_p, char a_t) { return a_p == '?' || Lower(a_p) == Lower(a_t); });
+			return Wildcard(a_pattern, a_text, [](char a_c) { return a_c == '*'; }, [](char a_p, char a_t) { return a_p == '?' || ToLower(a_p) == ToLower(a_t); });
 		}
 	}
 
@@ -193,8 +189,7 @@ namespace dvb::FilesLogic
 		while (!name.empty() && (name.back() == '.' || name.back() == ' '))
 			name.remove_suffix(1);
 		for (const auto extension : kRefused) {
-			if (name.size() >= extension.size() &&
-				std::ranges::equal(name.substr(name.size() - extension.size()), extension, [](char a, char b) { return Lower(a) == b; }))
+			if (EndsWithNoCase(name, extension))
 				return "files: a '" + std::string(extension) + "' file is executable code, which files never writes";
 		}
 		if (a_content.starts_with("MZ"))

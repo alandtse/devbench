@@ -48,6 +48,7 @@
 #include "core/SceneBudgetLogic.h"
 #include "core/ScreenBoundsLogic.h"
 #include "core/Server.h"
+#include "core/TextCase.h"
 #include "core/ToolExtensions.h"
 #include "core/ToolRegistry.h"
 #include "core/VRInputState.h"
@@ -223,11 +224,9 @@ namespace dvb
 			});
 
 			// A `coc <cell>` is a reproducible entry point for a later recording — note the
-			// cell so the recording manifest can capture "how to get here". (|0x20 lowercases
-			// ASCII letters for the prefix test without a <cctype> dependency.)
+			// cell so the recording manifest can capture "how to get here".
 			std::string cocCell;
-			if (command.size() > 4 && (command[0] | 0x20) == 'c' && (command[1] | 0x20) == 'o' &&
-				(command[2] | 0x20) == 'c' && command[3] == ' ') {
+			if (command.size() > 4 && StartsWithNoCase(command, "coc ")) {
 				std::string cell = command.substr(4);
 				if (const auto nb = cell.find_first_not_of(' '); nb != std::string::npos) {
 					cell = cell.substr(nb);
@@ -261,12 +260,6 @@ namespace dvb
 		}
 
 		namespace fs = std::filesystem;
-
-		std::string Lower(std::string a_s)
-		{
-			std::transform(a_s.begin(), a_s.end(), a_s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return a_s;
-		}
 
 		// Resolve the saves directory: explicit `dir` arg wins (escape hatch for exotic
 		// setups); else <My Games game folder> / sLocalSavePath (read from the INI; the
@@ -419,7 +412,7 @@ namespace dvb
 				any = true;
 				// saveType isn't stored in the header; infer it from the filename the same way
 				// the game names its own saves (unambiguous prefixes only, else "save").
-				const std::string lower = Lower(a_entries[i].name);
+				const std::string lower = ToLower(a_entries[i].name);
 				const char*       saveType = lower.starts_with("autosave") ? "autosave" : lower.starts_with("quicksave") ? "quicksave" :
 				                                                                                                           "save";
 				a_saves[i]["meta"] = json{
@@ -468,8 +461,7 @@ namespace dvb
 				const fs::path saveDir = ResolveSaveDir(a_args);
 				auto           entries = EnumerateSaves(saveDir);  // already newest-first by mtime
 				if (const std::string filter = a_args.value("filter", std::string{}); !filter.empty()) {
-					const std::string needle = Lower(filter);
-					std::erase_if(entries, [&](const SaveEntry& s) { return Lower(s.name).find(needle) == std::string::npos; });
+					std::erase_if(entries, [&](const SaveEntry& s) { return !ContainsNoCase(s.name, filter); });
 				}
 				const size_t matched = entries.size();  // post-filter, pre-limit — see count/truncated below
 				if (a_args.contains("limit")) {
@@ -748,7 +740,7 @@ namespace dvb
 				const auto               saves = EnumerateSaves(saveDir);
 				std::vector<std::string> matches;
 				for (const auto& s : saves)
-					if (Lower(s.name) == Lower(stem))
+					if (EqualsNoCase(s.name, stem))
 						matches.push_back(s.name);
 				if (matches.empty())
 					throw ToolError(404, std::format("save '{}' not found in {} — use action='list' for valid names", stem, saveDir.string()));
@@ -783,7 +775,6 @@ namespace dvb
 			throw ToolError(400, std::format("unknown action '{}' (list|save|load|loadLast|delete|advanceTime|getTimeScale|setTimeScale|getDifficulty|setDifficulty|getAlwaysActive|setAlwaysActive)", action));
 		}
 
-		bool ContainsCI(const std::string& a_hay, const std::string& a_needle);  // defined below (near CheckState)
 		using FormLookup::LookupFormArg;
 
 		// menu: detect/answer menus. 'list' = open menus + messageBoxOpen (tracked live from
@@ -951,7 +942,7 @@ namespace dvb
 						auto* data = RE::MessageBoxMenu::GetCurrentMessageBoxData();
 						if (!data)
 							return json{ { "accepted", false }, { "reason", "no active MessageBoxMenu" } };
-						if (!data->bodyText.c_str() || !ContainsCI(FromGame(data->bodyText.c_str()), matchBody))
+						if (!data->bodyText.c_str() || !ContainsNoCase(FromGame(data->bodyText.c_str()), matchBody))
 							return json{ { "accepted", false }, { "reason", "body did not match matchBody" } };
 						// Non-cancel button, but never out of range: fall back to 0 on a one-button box.
 						const int pick = (data->cancelButtonIndex == 0 && data->buttonText.size() > 1) ? 1 : 0;
@@ -1323,7 +1314,7 @@ namespace dvb
 				if (!a_budget.VisitNode())
 					break;
 				const char* name = object->name.c_str();
-				if (InspectLogic::NameMatches(name ? name : "", a_filter)) {
+				if (ContainsNoCase(name ? name : "", a_filter)) {
 					if (!a_budget.Emit())
 						break;
 					const auto* rtti = object->GetRTTI();
@@ -1597,8 +1588,7 @@ namespace dvb
 		// otherwise). A raw code or prefix ('ACH') still matches. Shared by 'refs' and 'inventory'.
 		std::string FormTypeNeedle(std::string a_filter)
 		{
-			std::transform(a_filter.begin(), a_filter.end(), a_filter.begin(),
-				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			a_filter = ToLower(a_filter);
 			static const std::unordered_map<std::string, std::string> kAlias{
 				{ "actor", "achr" }, { "npc", "npc_" }, { "container", "cont" },
 				{ "door", "door" }, { "weapon", "weap" }, { "armor", "armo" },
@@ -1811,10 +1801,6 @@ namespace dvb
 				const std::string typeFilter = a_args.value("formType", std::string{});
 				const int         limit = InspectLimit(a_args, "inventory");
 				return MainThread::RunAndWait([=]() -> json {
-					auto lower = [](std::string s) {
-						std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-						return s;
-					};
 					RE::TESObjectREFR* owner = nullptr;
 					if (formId.empty()) {
 						owner = RE::PlayerCharacter::GetSingleton();
@@ -1833,7 +1819,7 @@ namespace dvb
 						if (!obj || entry.first <= 0)
 							continue;
 						if (!needle.empty()) {
-							const std::string t = lower(std::string(RE::FormTypeToString(obj->GetFormType())));
+							const std::string t = ToLower(RE::FormTypeToString(obj->GetFormType()));
 							if (t.find(needle) == std::string::npos)
 								continue;
 						}
@@ -2230,11 +2216,6 @@ namespace dvb
 				if (radius < 0.0)
 					throw ToolError(400, "inspect refs: 'radius' must be >= 0 (0 scans the whole loaded grid)");
 				return MainThread::RunAndWait([=]() -> json {
-					auto lower = [](std::string s) {
-						std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-						return s;
-					};
-
 					const auto camera = onScreen ? std::optional(WorldCamera()) : std::nullopt;
 					const auto identify = [&](RE::TESObjectREFR* r) {
 						json j = IdentifyRef(r);
@@ -2264,21 +2245,20 @@ namespace dvb
 					// Friendly type names ('Actor', 'weapon') map onto the engine's 4-char codes;
 					// raw codes/prefixes still substring-match. Shared with 'inventory'.
 					std::string needle = FormTypeNeedle(typeFilter);
-					std::string modelNeedle = lower(modelFilter);
 					json        refs = json::array();
 					int         total = 0;
 					auto        cb = [&](RE::TESObjectREFR* r) {
 						if (r && r->GetFormID() != 0) {
 							if (!needle.empty()) {
-								const std::string t = lower(std::string(RE::FormTypeToString(r->GetFormType())));
-								const std::string bt = r->GetBaseObject() ? lower(std::string(RE::FormTypeToString(r->GetBaseObject()->GetFormType()))) : std::string{};
+								const std::string t = ToLower(RE::FormTypeToString(r->GetFormType()));
+								const std::string bt = r->GetBaseObject() ? ToLower(RE::FormTypeToString(r->GetBaseObject()->GetFormType())) : std::string{};
 								if (t.find(needle) == std::string::npos && bt.find(needle) == std::string::npos)
 									return RE::BSContainer::ForEachResult::kContinue;
 							}
-							if (!modelNeedle.empty()) {
+							if (!modelFilter.empty()) {
 								auto*       model = r->GetBaseObject() ? r->GetBaseObject()->As<RE::TESModel>() : nullptr;
 								const char* path = model ? model->GetModel() : nullptr;
-								if (!path || lower(std::string(path)).find(modelNeedle) == std::string::npos)
+								if (!path || !ContainsNoCase(path, modelFilter))
 									return RE::BSContainer::ForEachResult::kContinue;
 							}
 							json screen = camera ? ScreenOf(r, *camera) : json{};
@@ -2676,21 +2656,6 @@ namespace dvb
 			return spec;
 		}
 
-		// Case-insensitive ASCII substring (avoids <cctype>; matches the (c|0x20) idiom used elsewhere).
-		bool ContainsCI(const std::string& a_hay, const std::string& a_needle)
-		{
-			if (a_needle.empty())
-				return true;
-			const auto lower = [](char c) { return static_cast<char>((c >= 'A' && c <= 'Z') ? (c | 0x20) : c); };
-			for (size_t i = 0; i + a_needle.size() <= a_hay.size(); ++i) {
-				size_t j = 0;
-				for (; j < a_needle.size() && lower(a_hay[i + j]) == lower(a_needle[j]); ++j) {}
-				if (j == a_needle.size())
-					return true;
-			}
-			return false;
-		}
-
 		std::string JoinNames(const std::vector<std::string>& a_names)
 		{
 			std::string out;
@@ -2778,7 +2743,7 @@ namespace dvb
 			try {
 				return MainThread::RunAndWait([&a_matchBody]() -> json {
 					auto* data = RE::MessageBoxMenu::GetCurrentMessageBoxData();
-					if (!data || !data->bodyText.c_str() || !ContainsCI(FromGame(data->bodyText.c_str()), a_matchBody))
+					if (!data || !data->bodyText.c_str() || !ContainsNoCase(FromGame(data->bodyText.c_str()), a_matchBody))
 						return false;
 					RE::MessageBoxMenu::SelectOption((data->cancelButtonIndex == 0 && data->buttonText.size() > 1) ? 1 : 0);
 					return true;
@@ -4110,8 +4075,7 @@ namespace dvb
 		// with the adapters and fires tools/list_changed). Captures the registry by pointer — it
 		// outlives this function (owned by the Server).
 		ToolExtensions::SetChangeListener([reg = &a_registry](const std::string& a_baseTool) {
-			std::string base = a_baseTool;
-			std::transform(base.begin(), base.end(), base.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			const auto base = ToLower(a_baseTool);
 			if (base == "inspect") {
 				if (ToolExtensions::Find("inspect", "draws"))
 					DrawStats::StandDown();

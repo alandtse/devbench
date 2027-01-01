@@ -3,6 +3,7 @@
 #include "AssetInfo.h"
 #include "core/FormSearchLogic.h"
 #include "core/GameText.h"
+#include "core/TextCase.h"
 #include "core/ToolRegistry.h"
 
 #include <RE/A/Actor.h>
@@ -22,7 +23,6 @@ namespace dvb::FormSearch
 {
 	namespace
 	{
-		using FormSearchLogic::ContainsCI;
 
 		struct TypeEntry
 		{
@@ -192,9 +192,9 @@ namespace dvb::FormSearch
 
 		bool Matches(RE::TESForm* a_form, const Query& a_query)
 		{
-			if (!a_query.plugin.empty() && !ContainsCI(PluginOf(a_form), a_query.plugin))
+			if (!a_query.plugin.empty() && !ContainsNoCase(PluginOf(a_form), a_query.plugin))
 				return false;
-			if (!a_query.name.empty() && !ContainsCI(Str(a_form->GetName()), a_query.name) && !ContainsCI(Str(a_form->GetFormEditorID()), a_query.name))
+			if (!a_query.name.empty() && !ContainsNoCase(Str(a_form->GetName()), a_query.name) && !ContainsNoCase(Str(a_form->GetFormEditorID()), a_query.name))
 				return false;
 			if (a_query.slotMask) {
 				const auto mask = SlotMaskOf(a_form);
@@ -208,7 +208,7 @@ namespace dvb::FormSearch
 			}
 			if (!a_query.model.empty()) {
 				const auto paths = ModelPaths(a_form);
-				if (!std::ranges::any_of(paths, [&](const std::string& p) { return ContainsCI(p, a_query.model); }))
+				if (!std::ranges::any_of(paths, [&](const std::string& p) { return ContainsNoCase(p, a_query.model); }))
 					return false;
 			}
 			return true;
@@ -222,7 +222,7 @@ namespace dvb::FormSearch
 
 	json Find(const Query& a_query)
 	{
-		const auto* entry = std::ranges::find_if(kTypes, [&](const TypeEntry& e) { return FormSearchLogic::EqualsCI(e.name, a_query.formType); });
+		const auto* entry = std::ranges::find_if(kTypes, [&](const TypeEntry& e) { return EqualsNoCase(e.name, a_query.formType); });
 		if (entry == std::end(kTypes))
 			throw ToolError(400, std::format("unsupported formType '{}' (use {})", a_query.formType, SupportedTypes()));
 		const bool isArmorLike = entry->type == RE::FormType::Armor || entry->type == RE::FormType::Armature;

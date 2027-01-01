@@ -3,6 +3,7 @@
 #include "core/FormSearchLogic.h"
 #include "core/HavokAnimationLogic.h"
 #include "core/PluginHeaderLogic.h"
+#include "core/TextCase.h"
 #include "core/ToolRegistry.h"
 
 #include <RE/B/BSResourceNiBinaryStream.h>
@@ -36,13 +37,6 @@ namespace dvb::AssetInfo
 		std::mutex                      g_cacheLock;
 		std::map<std::string, json>     g_pluginCache;  // by lower-case file name; plugin headers do not change while the game runs
 		std::map<std::string, Behavior> g_behaviors;    // by lower-case path; game files do not change while the game runs
-
-		std::string Lower(std::string_view a_text)
-		{
-			std::string out(a_text);
-			std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return out;
-		}
 
 		std::string WithBackslashes(std::string a_path)
 		{
@@ -152,7 +146,7 @@ namespace dvb::AssetInfo
 
 		const Behavior& LoadBehavior(const std::string& a_path)
 		{
-			const auto            key = Lower(a_path);
+			const auto            key = ToLower(a_path);
 			const std::lock_guard guard{ g_cacheLock };
 			if (const auto it = g_behaviors.find(key); it != g_behaviors.end())
 				return it->second;
@@ -173,7 +167,7 @@ namespace dvb::AssetInfo
 	{
 		if (!IsPlainFileName(a_name))
 			return nullptr;
-		const auto key = Lower(a_name);
+		const auto key = ToLower(a_name);
 		{
 			const std::lock_guard guard{ g_cacheLock };
 			if (const auto it = g_pluginCache.find(key); it != g_pluginCache.end())
@@ -193,7 +187,7 @@ namespace dvb::AssetInfo
 		json        out = json::array();
 		std::size_t matched = 0;
 		auto        matches = [&](const json& a_info) {
-			return a_filter.empty() || FormSearchLogic::ContainsCI(a_info.value("name", std::string{}), a_filter) || FormSearchLogic::ContainsCI(a_info.value("author", std::string{}), a_filter) || FormSearchLogic::ContainsCI(a_info.value("description", std::string{}), a_filter);
+			return a_filter.empty() || ContainsNoCase(a_info.value("name", std::string{}), a_filter) || ContainsNoCase(a_info.value("author", std::string{}), a_filter) || ContainsNoCase(a_info.value("description", std::string{}), a_filter);
 		};
 		auto visit = [&](const RE::TESFile* const* a_files, std::size_t a_count, bool a_light) {
 			for (std::size_t i = 0; i < a_count; ++i) {
@@ -242,7 +236,7 @@ namespace dvb::AssetInfo
 
 		const auto              project = ProjectDirectory(WithBackslashes(a_file));
 		std::deque<std::string> pending{ WithBackslashes(a_file) };
-		std::set<std::string>   seen{ Lower(pending.front()) };
+		std::set<std::string>   seen{ ToLower(pending.front()) };
 		std::size_t             searched = 0;
 		while (!pending.empty() && searched < kMaxBehaviorsSearched) {
 			const auto path = pending.front();
@@ -262,7 +256,7 @@ namespace dvb::AssetInfo
 			}
 			for (const auto& reference : behavior.references) {
 				const auto next = project + WithBackslashes(reference);
-				if (seen.insert(Lower(next)).second)
+				if (seen.insert(ToLower(next)).second)
 					pending.push_back(next);
 			}
 		}

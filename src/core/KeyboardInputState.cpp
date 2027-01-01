@@ -1,8 +1,9 @@
 #include "core/KeyboardInputState.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
 #include <array>
-#include <cctype>
 
 namespace dvb
 {
@@ -130,10 +131,10 @@ namespace dvb
 		{
 			std::string out;
 			out.reserve(a_value.size());
-			for (const unsigned char c : a_value) {
+			for (const char c : a_value) {
 				if (c == ' ' || c == '-' || c == '_')
 					continue;
-				out.push_back(static_cast<char>(std::tolower(c)));
+				out.push_back(ToLower(c));
 			}
 			return out;
 		}

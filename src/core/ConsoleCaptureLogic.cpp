@@ -1,5 +1,7 @@
 #include "core/ConsoleCaptureLogic.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
 #include <cctype>
 #include <format>
@@ -258,10 +260,8 @@ namespace dvb::ConsoleLogCapture
 		const auto first = a_command.find_first_not_of(" \t");
 		if (first == std::string_view::npos)
 			return {};
-		const auto  end = a_command.find_first_of(" \t", first);
-		std::string verb(a_command.substr(first, end == std::string_view::npos ? std::string_view::npos : end - first));
-		for (auto& c : verb)
-			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		const auto end = a_command.find_first_of(" \t", first);
+		const auto verb = ToLower(a_command.substr(first, end == std::string_view::npos ? std::string_view::npos : end - first));
 		if (std::ranges::contains(kCellJumpVerbs, verb) || std::ranges::contains(kLoadOrQuitVerbs, verb))
 			return verb;
 		return {};
@@ -277,10 +277,8 @@ namespace dvb::ConsoleLogCapture
 		const auto first = a_command.find_first_not_of(" \t");
 		if (first == std::string_view::npos)
 			return std::nullopt;
-		const auto  end = a_command.find_first_of(" \t", first);
-		std::string verb(a_command.substr(first, end == std::string_view::npos ? std::string_view::npos : end - first));
-		for (auto& c : verb)
-			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		const auto end = a_command.find_first_of(" \t", first);
+		const auto verb = ToLower(a_command.substr(first, end == std::string_view::npos ? std::string_view::npos : end - first));
 		if (verb != "load" && verb != "save")
 			return std::nullopt;
 

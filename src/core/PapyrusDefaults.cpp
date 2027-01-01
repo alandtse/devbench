@@ -1,5 +1,7 @@
 #include "core/PapyrusDefaults.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
 #include <cctype>
 
@@ -122,17 +124,10 @@ namespace dvb::PapyrusDefaults
 			{ "Utility", "RandomInt", "aiMax", 1, Int(100) },
 		};
 
-		bool Same(std::string_view a_left, std::string_view a_right)
-		{
-			return std::ranges::equal(a_left, a_right, [](char a, char b) {
-				return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-			});
-		}
-
 		// A native function carries no parameter names at run time; the VM reports "param1", "param2", ...
 		bool Unnamed(std::string_view a_param)
 		{
-			return a_param.size() > 5 && Same(a_param.substr(0, 5), "param") &&
+			return a_param.size() > 5 && StartsWithNoCase(a_param, "param") &&
 			       std::ranges::all_of(a_param.substr(5), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; });
 		}
 	}
@@ -151,7 +146,7 @@ namespace dvb::PapyrusDefaults
 	{
 		const bool byIndexOnly = Unnamed(a_param);
 		for (const auto& e : kEntries)
-			if (Same(e.script, a_script) && Same(e.function, a_function) && e.index == a_index && (byIndexOnly || Same(e.param, a_param)))
+			if (EqualsNoCase(e.script, a_script) && EqualsNoCase(e.function, a_function) && e.index == a_index && (byIndexOnly || EqualsNoCase(e.param, a_param)))
 				return e.value;
 		return std::nullopt;
 	}

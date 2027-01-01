@@ -9,6 +9,7 @@
 #include "core/Json.h"
 #include "core/MainThread.h"
 #include "core/Server.h"
+#include "core/TextCase.h"
 #include "core/ToolExtensions.h"
 #include "core/ToolRegistry.h"
 #include "core/tools/Memory.h"
@@ -16,7 +17,6 @@
 #include "Version.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <functional>
@@ -636,9 +636,7 @@ namespace dvb
 			} else {
 				// The console runs a ForEachRef[...] block itself, before any script sees it.
 				constexpr std::string_view kForEachRef = "foreachref[";
-				if (command.size() >= kForEachRef.size() &&
-					std::ranges::equal(std::string_view(command).substr(0, kForEachRef.size()), kForEachRef,
-						[](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; }))
+				if (StartsWithNoCase(command, kForEachRef))
 					throw ToolError(400, "console: a ForEachRef[...] block only runs through the console's queue; pass capture=false");
 				if (ConsoleLogCapture::SplitConsoleCommands(command).empty())
 					throw ToolError(400, "console: 'command' has no command in it");
@@ -891,8 +889,7 @@ namespace dvb
 		// Only `inspect` routes extensions on Fallout so far; `menu` and `capture` keys
 		// are still recorded (and listed by kind='registrants') but not dispatched.
 		ToolExtensions::SetChangeListener([reg = &a_registry](const std::string& a_baseTool) {
-			std::string base = a_baseTool;
-			std::transform(base.begin(), base.end(), base.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			const auto base = ToLower(a_baseTool);
 			if (base == "inspect")
 				reg->Register(BuildInspectDescriptor(), &InspectHandler);
 		});

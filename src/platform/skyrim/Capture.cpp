@@ -8,6 +8,7 @@
 #include "core/GameState.h"
 #include "core/MainThread.h"
 #include "core/Ssim.h"
+#include "core/TextCase.h"
 #include "core/ToolExtensions.h"
 
 #include <algorithm>
@@ -163,8 +164,7 @@ namespace dvb::Capture
 					if (!e.is_regular_file(ec))
 						continue;
 					const std::string ext = e.path().extension().string();
-					std::string       extLower = ext;
-					std::transform(extLower.begin(), extLower.end(), extLower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+					const std::string extLower = ToLower(ext);
 					if (std::find(std::begin(kExts), std::end(kExts), extLower) == std::end(kExts))
 						continue;
 					std::error_code sizeEc, timeEc;
