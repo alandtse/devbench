@@ -233,6 +233,8 @@ add_files("src/core/FixedStepLogic.cpp") -- fixed-step clamp value and hold/rest
 add_files("src/core/ProbeLogic.cpp") -- frame probe ring, csv/json export and argument checks; pure logic
 add_files("src/core/Probe.cpp") -- probe registry and recorder; its platform tick is stubbed by the null engage seam
 add_files("src/core/RayCastLogic.cpp") -- ray cast request validation and reply shape; pure logic
+add_files("src/core/CoverageLogic.cpp") -- which triangles of a view are nearest the camera; pure logic
+add_files("src/core/ViewAssetsLogic.cpp") -- view asset request reading and reply shaping; pure logic
 add_files("src/core/SceneBudgetLogic.cpp") -- scene budget slots, scope/sort parsing and cross-check compare; pure logic
 add_headerfiles("tests/*.h")
 set_pcxxheader("tests/pch.h")
