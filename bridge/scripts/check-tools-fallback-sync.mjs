@@ -58,9 +58,9 @@ const DESCRIPTOR_TOKENS =
 const STRING_LITERAL = /"(?:[^"\\]|\\.){3,}"/;
 // Runtime code, not tool text: an #include, a result field built from a call
 // (`{ "key", Fn(x) },`), a result field assigned from a non-literal (`j["key"] = x;`),
-// or a bare condition (`if (Same(name, "scene"))`).
+// or a condition that builds no descriptor (`if (Same(name, "scene"))`).
 const RUNTIME_LINE =
-  /^(?:#include\s|if \(.*\)(?: \{)?$|\{\s*"\w+",\s*[^"]*\([^"]*\},?$|\w+\["\w+"\]\s*=\s*[^"]*;$)/;
+  /^(?:#include\s|if \([^{}]*\)(?: \{)?$|\{\s*"\w+",\s*[^"]*\([^"]*\},?$|\w+\["\w+"\]\s*=\s*[^"]*;$)/;
 
 // Structural validation, independent of whether a registration file changed --
 // the file-touched check below only proves the file moved, not that it's sane.
