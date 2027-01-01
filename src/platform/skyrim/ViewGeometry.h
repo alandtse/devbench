@@ -40,7 +40,7 @@ namespace dvb::ViewGeometry
 			std::size_t          vertexCount = 0;
 			const std::uint16_t* indices = nullptr;
 			std::size_t          indexCount = 0;
-			std::size_t          skinOffset = 0;  ///< of the weights and bone numbers in a vertex; used with bones only
+			std::size_t          skinOffset = 0;  ///< of a vertex's weights and bone numbers, which count through all the shape's bones, not its partition's; used with bones only
 		};
 
 		RE::NiPointer<RE::BSGeometry> geometry;
