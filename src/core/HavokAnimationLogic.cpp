@@ -1,6 +1,6 @@
 #include "core/HavokAnimationLogic.h"
 
-#include "core/FormSearchLogic.h"
+#include "core/TextCase.h"
 
 #include <algorithm>
 #include <array>
@@ -193,7 +193,7 @@ namespace dvb::HavokAnimationLogic
 		bool StartsAWord(std::string_view a_name, std::string_view a_text)
 		{
 			for (std::size_t at = 0; at + a_text.size() <= a_name.size(); ++at)
-				if ((at == 0 || a_name[at - 1] == '_') && FormSearchLogic::EqualsCI(a_name.substr(at, a_text.size()), a_text))
+				if ((at == 0 || a_name[at - 1] == '_') && EqualsNoCase(a_name.substr(at, a_text.size()), a_text))
 					return true;
 			return false;
 		}
@@ -201,7 +201,7 @@ namespace dvb::HavokAnimationLogic
 		bool EndsWithHkx(std::string_view a_text)
 		{
 			constexpr std::string_view kExtension = ".hkx";
-			return a_text.size() >= kExtension.size() && FormSearchLogic::EqualsCI(a_text.substr(a_text.size() - kExtension.size()), kExtension);
+			return EndsWithNoCase(a_text, kExtension);
 		}
 	}
 
@@ -286,16 +286,16 @@ namespace dvb::HavokAnimationLogic
 	{
 		if (a_event.empty())
 			return std::nullopt;
-		const bool        hasPrefix = a_event.size() > kIdlePrefix.size() && FormSearchLogic::EqualsCI(a_event.substr(0, kIdlePrefix.size()), kIdlePrefix);
+		const bool        hasPrefix = a_event.size() > kIdlePrefix.size() && StartsWithNoCase(a_event, kIdlePrefix);
 		const auto        stem = hasPrefix ? a_event.substr(kIdlePrefix.size()) : a_event;
 		const std::string underscored = "_" + std::string(stem);
 
 		auto kindOf = [&](std::string_view a_name) -> std::optional<MatchKind> {
-			if (FormSearchLogic::EqualsCI(a_name, a_event))
+			if (EqualsNoCase(a_name, a_event))
 				return MatchKind::kExact;
-			if (hasPrefix && FormSearchLogic::EqualsCI(a_name, stem))
+			if (hasPrefix && EqualsNoCase(a_name, stem))
 				return MatchKind::kNoPrefix;
-			if (a_name.size() > underscored.size() && FormSearchLogic::EqualsCI(a_name.substr(a_name.size() - underscored.size()), underscored))
+			if (a_name.size() > underscored.size() && EndsWithNoCase(a_name, underscored))
 				return MatchKind::kSuffix;
 			if (stem.size() >= kMinContainsLength && StartsAWord(a_name, stem))
 				return MatchKind::kContains;

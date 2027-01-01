@@ -1,7 +1,7 @@
 #include "core/SavePluginsLogic.h"
 
-#include "core/FormSearchLogic.h"
 #include "core/GameText.h"
+#include "core/TextCase.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -298,7 +298,7 @@ namespace dvb::SavePluginsLogic
 	{
 		const auto same = [](const std::string& a_left, const std::string& a_right) {
 			if (detail::IsAscii(a_left) || detail::IsAscii(a_right))
-				return FormSearchLogic::EqualsCI(a_left, a_right);
+				return EqualsNoCase(a_left, a_right);
 			return SameFileName(a_left, a_right);
 		};
 		std::vector<std::string> missing;

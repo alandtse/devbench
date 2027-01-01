@@ -12,6 +12,7 @@
 #include "core/ReplayTrajectory.h"
 #include "core/RoundLogic.h"
 #include "core/SceneBudgetLogic.h"
+#include "core/TextCase.h"
 #include "core/ToolExtensions.h"
 #include "core/ToolRegistry.h"
 #include "core/VRInputState.h"
@@ -1139,9 +1140,7 @@ namespace dvb::Recording
 		// coc/cow are real user commands — capture them. But flag that the player just commanded a
 		// transition, so the cell-load that follows (NoteCellChange) won't ALSO emit a coc for the
 		// same move; the user's own command already reproduces it.
-		const bool isCellTransition = a_command.size() >= 4 && a_command[3] == ' ' &&
-		                              (a_command[0] | 0x20) == 'c' && (a_command[1] | 0x20) == 'o' &&
-		                              ((a_command[2] | 0x20) == 'c' || (a_command[2] | 0x20) == 'w');
+		const bool isCellTransition = StartsWithNoCase(a_command, "coc ") || StartsWithNoCase(a_command, "cow ");
 		{
 			std::lock_guard lock(rec.mtx);
 			if (rec.state != RecorderState::running || !rec.running.load(std::memory_order_relaxed) ||
@@ -1641,8 +1640,7 @@ namespace dvb::Recording
 				cumMs += s["wait"].get<long>();
 			if (s.value("tool", std::string{}) == "console") {
 				const std::string c = s.value("args", json::object()).value("command", std::string{});
-				if (c.size() >= 4 && c[3] == ' ' && (c[0] | 0x20) == 'c' && (c[1] | 0x20) == 'o' &&
-					((c[2] | 0x20) == 'c' || (c[2] | 0x20) == 'w')) {
+				if (StartsWithNoCase(c, "coc ") || StartsWithNoCase(c, "cow ")) {
 					steps.push_back(json{ { "waitUntil", "playerLoaded" }, { "timeoutMs", 60000 } });
 					if (txnSettleMs > 0)
 						steps.push_back(json{ { "wait", txnSettleMs } });

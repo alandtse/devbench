@@ -8,6 +8,7 @@
 #include "core/Json.h"
 #include "core/MainThread.h"
 #include "core/SavePluginCheck.h"
+#include "core/TextCase.h"
 #include "core/ToolRegistry.h"
 
 #include <algorithm>
@@ -25,12 +26,6 @@ namespace dvb
 	namespace
 	{
 		namespace fs = std::filesystem;
-
-		std::string Lower(std::string a_text)
-		{
-			std::ranges::transform(a_text, a_text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return a_text;
-		}
 
 		/**
 		 * The folder to list saves in: `dir` when given, else sLocalSavePath under the
@@ -75,7 +70,7 @@ namespace dvb
 			std::vector<SaveEntry> out;
 			std::error_code        ec;
 			for (const auto& e : fs::directory_iterator(a_dir, ec)) {
-				if (Lower(PathText(e.path().extension())) == ".fos")
+				if (EqualsNoCase(PathText(e.path().extension()), ".fos"))
 					out.push_back({ PathText(e.path().stem()), e.last_write_time(ec) });
 			}
 			std::ranges::sort(out, [](const SaveEntry& a, const SaveEntry& b) { return a.mtime > b.mtime; });
@@ -100,7 +95,7 @@ namespace dvb
 			}
 			std::vector<std::string> matches;
 			for (const auto& s : a_saves) {
-				if (Lower(s.name) == Lower(a_name))
+				if (EqualsNoCase(s.name, a_name))
 					matches.push_back(s.name);
 			}
 			if (matches.empty())
@@ -151,7 +146,7 @@ namespace dvb
 			const fs::path dir = SaveDir(a_args);
 			auto           saves = EnumerateSaves(dir);
 			if (const std::string filter = a_args.value("filter", std::string{}); !filter.empty())
-				std::erase_if(saves, [needle = Lower(filter)](const SaveEntry& s) { return Lower(s.name).find(needle) == std::string::npos; });
+				std::erase_if(saves, [&](const SaveEntry& s) { return !ContainsNoCase(s.name, filter); });
 			const std::size_t matched = saves.size();
 			if (a_args.contains("limit")) {
 				const auto limit = a_args["limit"].is_number_integer() ? a_args["limit"].get<std::int64_t>() : 0;

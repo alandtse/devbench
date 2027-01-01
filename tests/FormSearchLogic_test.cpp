@@ -4,14 +4,6 @@
 
 using namespace dvb::FormSearchLogic;
 
-TEST_CASE("a substring match ignores case and an empty needle matches everything")
-{
-	CHECK(ContainsCI("meshes\\xSummer\\Lena\\wig.nif", "lena"));
-	CHECK(ContainsCI("meshes\\xSummer\\Lena\\wig.nif", "XSUMMER"));
-	CHECK(ContainsCI("anything", ""));
-	CHECK(!ContainsCI("meshes\\hair.nif", "wig"));
-}
-
 TEST_CASE("head part types parse from their names in any case")
 {
 	CHECK(ParseHeadPartType("Hair") == 3);

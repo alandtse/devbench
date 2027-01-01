@@ -1,6 +1,7 @@
 #include "ActorIdle.h"
 
 #include "core/ActorIdleLogic.h"
+#include "core/TextCase.h"
 #include "core/ToolRegistry.h"
 
 #include <RE/A/AIProcess.h>
@@ -355,11 +356,6 @@ namespace dvb::ActorIdle
 	json List(RE::Actor* a_actor, const std::string& a_filter, std::size_t a_limit)
 	{
 		Require(a_actor);
-		auto lower = [](std::string s) {
-			std::ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return s;
-		};
-		const auto filter = lower(a_filter);
 
 		json        idles = json::array();
 		std::size_t total = 0, scanned = 0, unnamed = 0, unusable = 0, failedConditions = 0;
@@ -382,7 +378,7 @@ namespace dvb::ActorIdle
 				++unnamed;
 				continue;
 			}
-			if (!filter.empty() && lower(edid).find(filter) == std::string::npos)
+			if (!ContainsNoCase(edid, a_filter))
 				continue;
 			if (!a_actor->CanUseIdle(idle)) {
 				++unusable;

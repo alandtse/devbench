@@ -1,8 +1,9 @@
 #include "core/FormSearchLogic.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
 #include <array>
-#include <cctype>
 
 namespace dvb::FormSearchLogic
 {
@@ -11,20 +12,6 @@ namespace dvb::FormSearchLogic
 		constexpr std::array<std::string_view, 7> kHeadPartTypes{ "Misc", "Face", "Eyes", "Hair", "FacialHair", "Scar", "Eyebrows" };
 		constexpr int                             kFirstSlot = 30;
 		constexpr int                             kSlotCount = 32;
-
-	}
-
-	bool EqualsCI(std::string_view a_left, std::string_view a_right)
-	{
-		return std::ranges::equal(a_left, a_right, [](unsigned char l, unsigned char r) { return std::tolower(l) == std::tolower(r); });
-	}
-
-	bool ContainsCI(std::string_view a_haystack, std::string_view a_needle)
-	{
-		if (a_needle.empty())
-			return true;
-		const auto it = std::ranges::search(a_haystack, a_needle, [](unsigned char l, unsigned char r) { return std::tolower(l) == std::tolower(r); });
-		return !it.empty();
 	}
 
 	std::string_view HeadPartTypeName(int a_type)
@@ -35,7 +22,7 @@ namespace dvb::FormSearchLogic
 	std::optional<int> ParseHeadPartType(std::string_view a_name)
 	{
 		for (std::size_t i = 0; i < kHeadPartTypes.size(); ++i)
-			if (EqualsCI(a_name, kHeadPartTypes[i]))
+			if (EqualsNoCase(a_name, kHeadPartTypes[i]))
 				return static_cast<int>(i);
 		return std::nullopt;
 	}

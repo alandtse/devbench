@@ -5,6 +5,7 @@
 #include "core/Json.h"
 #include "core/MainThread.h"
 #include "core/NodeRecordingLogic.h"
+#include "core/TextCase.h"
 #include "core/ToolRegistry.h"
 #include "core/tools/Memory.h"
 
@@ -128,21 +129,6 @@ namespace dvb
 		std::string Hex(std::uintptr_t a_v)
 		{
 			return std::format("0x{:x}", a_v);
-		}
-
-		bool IEquals(std::string_view a_a, std::string_view a_b)
-		{
-			return a_a.size() == a_b.size() &&
-			       std::equal(a_a.begin(), a_a.end(), a_b.begin(), [](char x, char y) {
-					   return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-				   });
-		}
-
-		bool IContains(std::string_view a_hay, std::string_view a_needle)
-		{
-			return std::search(a_hay.begin(), a_hay.end(), a_needle.begin(), a_needle.end(), [](char x, char y) {
-				return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-			}) != a_hay.end();
 		}
 
 		// Rounded to 1e-4 so a tree stays readable; NaN/Inf as strings, never null —
@@ -307,7 +293,7 @@ namespace dvb
 		const Slot* FindVRSlot(std::string_view a_name)
 		{
 			for (const auto& s : kVRNodes) {
-				if (IEquals(s.name, a_name))
+				if (EqualsNoCase(s.name, a_name))
 					return &s;
 			}
 			return nullptr;
@@ -340,14 +326,14 @@ namespace dvb
 		{
 			std::string_view name = a_name;
 			for (const auto& [alias, target] : kAliases) {
-				if (IEquals(alias, name))
+				if (EqualsNoCase(alias, name))
 					name = target;
 			}
-			if (IEquals(name, "scene"))
+			if (EqualsNoCase(name, "scene"))
 				return SceneRoot();
-			if (IEquals(name, "player"))
+			if (EqualsNoCase(name, "player"))
 				return PlayerRoot();
-			if (IEquals(name, "firstPerson"))
+			if (EqualsNoCase(name, "firstPerson"))
 				return FirstPersonRoot();
 			if (const Slot* slot = FindVRSlot(name)) {
 				if (!REL::Module::IsVR())
@@ -534,7 +520,7 @@ namespace dvb
 				stack.pop_back();
 				++s.visited;
 				const auto name = NameOf(n);
-				if (a_exact.empty() ? IContains(name, a_contains) : IEquals(name, a_exact)) {
+				if (a_exact.empty() ? ContainsNoCase(name, a_contains) : EqualsNoCase(name, a_exact)) {
 					if (static_cast<int>(s.matches.size()) >= a_limit) {
 						s.limited = true;
 						return s;
@@ -709,7 +695,7 @@ namespace dvb
 				++visited;
 				const auto name = NameOf(n);
 				for (std::size_t i = 0; i < a_names.size(); ++i) {
-					if (!found[i] && IEquals(name, a_names[i])) {
+					if (!found[i] && EqualsNoCase(name, a_names[i])) {
 						found[i] = n;
 						--remaining;
 					}

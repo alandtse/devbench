@@ -1,19 +1,13 @@
 #include "core/RequestGuardLogic.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
-#include <cctype>
 
 namespace dvb::RequestGuardLogic
 {
 	namespace
 	{
-		bool EqualsNoCase(std::string_view a_left, std::string_view a_right)
-		{
-			return std::ranges::equal(a_left, a_right, [](char a, char b) {
-				return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-			});
-		}
-
 		/// Whether the text after a host is empty or ":<digits>".
 		bool IsPortSuffix(std::string_view a_rest)
 		{

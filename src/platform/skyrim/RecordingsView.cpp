@@ -1,21 +1,15 @@
 #include "RecordingsView.h"
 
 #include "core/Server.h"  // dvb::RunTool / InvalidateRecordingsCache (imgui-free)
+#include "core/TextCase.h"
 
 #include <algorithm>
-#include <cctype>
 #include <utility>
 
 namespace dvb::ui
 {
 	namespace
 	{
-		std::string Lower(std::string a_s)
-		{
-			std::transform(a_s.begin(), a_s.end(), a_s.begin(),
-				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return a_s;
-		}
 	}
 
 	std::string FormatDuration(long long a_ms)
@@ -47,8 +41,7 @@ namespace dvb::ui
 
 	std::vector<Row> BuildRows(const json& a_list, const std::string& a_filter, SortKey a_key, bool a_ascending)
 	{
-		std::vector<Row>  rows;
-		const std::string needle = Lower(a_filter);
+		std::vector<Row> rows;
 		if (a_list.contains("recordings") && a_list["recordings"].is_array()) {
 			for (const auto& r : a_list["recordings"]) {
 				if (r.contains("error"))
@@ -67,8 +60,7 @@ namespace dvb::ui
 					const json entry = r.value("entry", json::object());
 					row.startText = FormatStart(entry);
 					row.restorable = entry.value("kind", std::string{}) != "unknown";
-					if (!needle.empty() &&
-						Lower(row.name + "\n" + row.where + "\n" + row.startText).find(needle) == std::string::npos)
+					if (!ContainsNoCase(row.name + "\n" + row.where + "\n" + row.startText, a_filter))
 						continue;
 					rows.push_back(std::move(row));
 				} catch (const std::exception&) {

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "core/Json.h"
+#include "core/TextCase.h"
 
 namespace dvb::ScenarioPolicy
 {
@@ -65,9 +66,7 @@ namespace dvb::ScenarioPolicy
 		const auto startsWithCommand = [text](std::string_view a_name) {
 			return text.size() > a_name.size() &&
 			       std::isspace(static_cast<unsigned char>(text[a_name.size()])) &&
-			       std::equal(a_name.begin(), a_name.end(), text.begin(), [](char a_want, char a_have) {
-					   return a_want == static_cast<char>(std::tolower(static_cast<unsigned char>(a_have)));
-				   });
+			       StartsWithNoCase(text, a_name);
 		};
 		return startsWithCommand("player.setpos") || startsWithCommand("player.setangle");
 	}

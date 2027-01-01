@@ -11,12 +11,6 @@ namespace dvb::FormSearchLogic
 	inline constexpr std::size_t kDefaultLimit = 50;
 	inline constexpr std::size_t kMaxLimit = 500;
 
-	/// Case-insensitive substring test; an empty needle matches everything.
-	bool ContainsCI(std::string_view a_haystack, std::string_view a_needle);
-
-	/// Case-insensitive equality.
-	bool EqualsCI(std::string_view a_left, std::string_view a_right);
-
 	/// The head part type names, in engine order: Misc (0), Face, Eyes, Hair, FacialHair, Scar, Eyebrows.
 	std::string_view HeadPartTypeName(int a_type);
 

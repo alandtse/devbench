@@ -1,7 +1,8 @@
 #include "core/CaptureBurstLogic.h"
 
+#include "core/TextCase.h"
+
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 
 namespace dvb::CaptureBurstLogic
@@ -13,9 +14,7 @@ namespace dvb::CaptureBurstLogic
 		constexpr std::string_view kNativeSuffix = ".native";
 		std::optional<std::string> chosen;
 		for (const auto& key : a_keys) {
-			const bool native = key.size() >= kNativeSuffix.size() &&
-			                    std::equal(kNativeSuffix.begin(), kNativeSuffix.end(), key.end() - static_cast<std::ptrdiff_t>(kNativeSuffix.size()),
-									[](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); });
+			const bool native = EndsWithNoCase(key, kNativeSuffix);
 			if (native)
 				continue;
 			if (chosen)
