@@ -45,9 +45,9 @@ TEST_CASE("view assets: the states")
 	Coverage::Count count;
 	CHECK(State(count, false) == "unknown");
 	CHECK(State(count, true) == "outside");
-	count.screen = dvb::ScreenBounds::Screen{ { 1.2, 0.2 }, { 1.4, 0.4 }, 10 };
-	CHECK(State(count, true) == "outside");
 	count.screen = dvb::ScreenBounds::Screen{ { 0.2, 0.2 }, { 0.4, 0.4 }, 10 };
+	CHECK(State(count, true) == "outside");
+	count.inView = true;
 	CHECK(State(count, true) == "tooSmall");
 	count.drawn = 1;
 	CHECK(State(count, true) == "tooSmall");

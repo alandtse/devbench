@@ -710,9 +710,9 @@ namespace dvb::ViewAssets
 					shape.undrawn = shape.snapshot.unreadable;
 					if (shape.undrawn)
 						Join(object.screen, RoundBound(a_scene.camera, shape.bound));
-					for (const auto& mesh : meshes)
-						picture.Draw(surfaceOf(index), mesh.points, mesh.indices);
 					shape.drawn = !shape.undrawn;
+					if (!std::ranges::all_of(meshes, [&](const auto& mesh) { return picture.Draw(surfaceOf(index), mesh.points, mesh.indices, late); }))
+						skip(object, shape);
 				}
 			}
 			picture.Settle();
@@ -730,8 +730,8 @@ namespace dvb::ViewAssets
 						shape.drawn = false;
 						shape.undrawn = shape.snapshot.unreadable;
 					}
-					for (const auto& mesh : meshes)
-						picture.Overlay(surfaceOf(index), mesh.points, mesh.indices);
+					if (!std::ranges::all_of(meshes, [&](const auto& mesh) { return picture.Overlay(surfaceOf(index), mesh.points, mesh.indices, late); }))
+						skip(object, shape);
 				}
 			}
 			picture.Finish();

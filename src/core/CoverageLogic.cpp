@@ -7,8 +7,9 @@ namespace dvb::Coverage
 {
 	namespace
 	{
-		constexpr double kNearest = 1.0;        // world units, as in ScreenBounds
-		constexpr float  kCoincident = 1.002f;  // an overlay lies on the surface it covers, not exactly in front of it
+		constexpr double      kNearest = 1.0;        // world units, as in ScreenBounds
+		constexpr float       kCoincident = 1.002f;  // an overlay lies on the surface it covers, not exactly in front of it
+		constexpr std::size_t kStopEvery = 64;       // triangles between two questions whether to stop
 
 		struct Plane
 		{
@@ -53,7 +54,7 @@ namespace dvb::Coverage
 		m_camera(a_camera), m_nearest(std::max(a_nearest, kNearest)), m_width(a_width), m_height(a_height), m_near(a_width * a_height, 0.0f), m_veil(a_width * a_height, 0.0f),
 		m_shape(a_width * a_height, kNothing), m_object(a_width * a_height, kNothing), m_shapeStamp(a_width * a_height, kNothing),
 		m_objectStamp(a_width * a_height, kNothing), m_shapeSeen(a_width * a_height, kNothing), m_objectSeen(a_width * a_height, kNothing),
-		m_shapes(a_shapes), m_objects(a_objects)
+		m_shapes(a_shapes), m_objects(a_objects), m_added(a_shapes)
 	{}
 
 	void Picture::Project(std::span<const Vec3> a_points)
@@ -125,11 +126,13 @@ namespace dvb::Coverage
 	}
 
 	template <class Plot>
-	void Picture::Rasterize(const Surface& a_surface, std::span<const std::uint16_t> a_indices, Count* a_bounds, Plot&& a_plot)
+	bool Picture::Rasterize(const Surface& a_surface, std::span<const std::uint16_t> a_indices, Count* a_bounds, const Stop& a_stop, Plot&& a_plot)
 	{
 		const float scale = 1.0f / (1.0f + a_surface.pushBack);
 		const auto  plot = [&](std::size_t a_sample, float a_inverse) { a_plot(a_sample, a_inverse * scale); };
 		for (std::size_t i = 0; i + 2 < a_indices.size(); i += 3) {
+			if (a_stop && i / 3 % kStopEvery == 0 && a_stop())
+				return false;
 			if (std::max({ a_indices[i], a_indices[i + 1], a_indices[i + 2] }) >= m_corners.size())
 				continue;
 			const std::array<Corner, 3> in{ m_corners[a_indices[i]], m_corners[a_indices[i + 1]], m_corners[a_indices[i + 2]] };
@@ -156,17 +159,31 @@ namespace dvb::Coverage
 			if (outside([](const Corner& c) { return c.x > c.depth; }) || outside([](const Corner& c) { return c.x < -c.depth; }) ||
 				outside([](const Corner& c) { return c.y > c.depth; }) || outside([](const Corner& c) { return c.y < -c.depth; }))
 				continue;
+			if (a_bounds)
+				a_bounds->inView = true;
 			for (std::size_t j = 2; j < count; ++j)
 				Fill(out[0], out[j - 1], out[j], a_surface.twoSided, plot);
 		}
+		return true;
 	}
 
-	void Picture::Draw(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices)
+	void Picture::Drop(const Surface& a_surface)
+	{
+		auto& added = m_added[a_surface.shape];
+		auto& object = m_objects[a_surface.object];
+		object.drawn -= added.drawn;
+		object.visible -= added.visible;
+		added = { .dropped = true };
+		m_shapes[a_surface.shape] = {};
+	}
+
+	bool Picture::Draw(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices, const Stop& a_stop)
 	{
 		Project(a_points);
-		auto& shape = m_shapes[a_surface.shape];
-		auto& object = m_objects[a_surface.object];
-		Rasterize(a_surface, a_indices, &shape, [&](std::size_t a_sample, float a_inverse) {
+		auto&      shape = m_shapes[a_surface.shape];
+		auto&      object = m_objects[a_surface.object];
+		auto&      added = m_added[a_surface.shape];
+		const bool whole = Rasterize(a_surface, a_indices, &shape, a_stop, [&](std::size_t a_sample, float a_inverse) {
 			if (m_shapeStamp[a_sample] != a_surface.shape) {
 				m_shapeStamp[a_sample] = a_surface.shape;
 				++shape.drawn;
@@ -174,6 +191,7 @@ namespace dvb::Coverage
 			if (m_objectStamp[a_sample] != a_surface.object) {
 				m_objectStamp[a_sample] = a_surface.object;
 				++object.drawn;
+				++added.drawn;
 			}
 			if (a_surface.layer == Layer::kSolid && a_inverse > m_near[a_sample]) {
 				m_near[a_sample] = a_inverse;
@@ -181,6 +199,11 @@ namespace dvb::Coverage
 				m_object[a_sample] = a_surface.object;
 			}
 		});
+		if (!whole) {
+			Drop(a_surface);
+			return false;
+		}
+		object.inView |= shape.inView;
 		if (shape.screen) {
 			if (!object.screen) {
 				object.screen = shape.screen;
@@ -193,6 +216,7 @@ namespace dvb::Coverage
 				all.nearest = std::min(all.nearest, shape.screen->nearest);
 			}
 		}
+		return true;
 	}
 
 	void Picture::Settle()
@@ -201,19 +225,22 @@ namespace dvb::Coverage
 			if (m_shape[i] == kNothing)
 				continue;
 			++m_solid;
+			if (m_added[m_shape[i]].dropped)
+				continue;
 			++m_shapes[m_shape[i]].visible;
 			++m_objects[m_object[i]].visible;
 		}
 	}
 
-	void Picture::Overlay(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices)
+	bool Picture::Overlay(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices, const Stop& a_stop)
 	{
 		if (a_surface.layer == Layer::kSolid)
-			return;
+			return true;
 		Project(a_points);
-		auto& shape = m_shapes[a_surface.shape];
-		auto& object = m_objects[a_surface.object];
-		Rasterize(a_surface, a_indices, nullptr, [&](std::size_t a_sample, float a_inverse) {
+		auto&      shape = m_shapes[a_surface.shape];
+		auto&      object = m_objects[a_surface.object];
+		auto&      added = m_added[a_surface.shape];
+		const bool whole = Rasterize(a_surface, a_indices, nullptr, a_stop, [&](std::size_t a_sample, float a_inverse) {
 			if (a_inverse * kCoincident < m_near[a_sample])
 				return;
 			if (a_surface.layer == Layer::kSeeThrough)
@@ -225,14 +252,18 @@ namespace dvb::Coverage
 			if (m_objectSeen[a_sample] != a_surface.object && m_object[a_sample] != a_surface.object) {
 				m_objectSeen[a_sample] = a_surface.object;
 				++object.visible;
+				++added.visible;
 			}
 		});
+		if (!whole)
+			Drop(a_surface);
+		return whole;
 	}
 
 	void Picture::Finish()
 	{
 		for (std::size_t i = 0; i < m_shape.size(); ++i) {
-			if (m_shape[i] == kNothing || m_veil[i] <= m_near[i])
+			if (m_shape[i] == kNothing || m_veil[i] <= m_near[i] || m_added[m_shape[i]].dropped)
 				continue;
 			++m_shapes[m_shape[i]].behindSeeThrough;
 			++m_objects[m_object[i]].behindSeeThrough;

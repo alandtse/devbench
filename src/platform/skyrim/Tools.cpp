@@ -3479,7 +3479,7 @@ namespace dvb
 				"it fills. They come from drawing the real triangles of each shape into a small picture, so 'hidden' is certain, while "
 				"'visible' is an upper bound: foliage, glass, smoke and water hide nothing here. Grass, distant trees and "
 				"particles are listed with a rectangle but state unknown; coverage.notCovered says what else is missing. 'files' adds where "
-				"each listed file is loaded from: file { source (loose | archive | missing | other), archive? }. Objects hidden or too small "
+				"each file in the meshes and textures summaries is loaded from: file { source (loose | archive | missing | other), archive? }. Objects hidden or too small "
 				"are only counted unless 'includeHidden'. The scene is read on the main thread in short steps, the rest takes a second or more off it. "
 				"'draws' → what the frames since the counting window began drew, per frame: { frames, seconds, fps, "
 				"frameMs (Present to Present), gpu:{timed, framesTimed, framesLost, frameMs}, passes:[{pass (main|sunShadows|spotShadows|"
@@ -3539,7 +3539,7 @@ namespace dvb
 									{ "onScreen", json{ { "type", "boolean" }, { "description", "refs: add screen, where the bounds land on the picture; enumerate: keep only refs in the frame" } } },
 									{ "limit", json{ { "type", "integer" }, { "description", "refs/inventory/lights/nodes: max entries to return (default 100; lights and nodes: 0..50000); assets: objects, and entries of each summary (default 100; 0..5000); budget scope=cell: refs listed (default 20)" } } },
 									{ "includeHidden", json{ { "type", "boolean" }, { "description", "assets: also list the objects and shapes that are hidden or too small to see (default false: only counted)" } } },
-									{ "files", json{ { "type", "boolean" }, { "description", "assets: look up whether each listed mesh and texture is a loose file or in an archive, and which (default true)" } } },
+									{ "files", json{ { "type", "boolean" }, { "description", "assets: look up whether each file in the meshes and textures summaries is a loose file or in an archive, and which (default true)" } } },
 									{ "filter", json{ { "type", "string" }, { "description", "nodes: keep only nodes whose name contains this text (case-insensitive)" } } },
 									{ "reset", json{ { "type", "boolean" }, { "description", "draws: begin a new counting window after this reading" } } },
 									{ "rays", json{ { "type", "array" }, { "items", json{ { "type", "array" }, { "items", json{ { "type", "number" } } } } }, { "description", "ray: [[fx,fy,fz,tx,ty,tz], ...] in world units, at most 8192 rays, coordinates within +-1e7; with 'around': points [x,y,z]" } } },

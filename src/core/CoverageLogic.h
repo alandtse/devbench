@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -43,6 +44,7 @@ namespace dvb::Coverage
 		std::uint32_t                       visible = 0;           ///< of those, no solid surface is in front
 		std::uint32_t                       behindSeeThrough = 0;  ///< of the visible ones, a see-through surface is in front; counted for solid surfaces only
 		std::optional<ScreenBounds::Screen> screen;                ///< the rectangle round its triangles; empty when none is in front of the camera
+		bool                                inView = false;        ///< one of its triangles reaches into the picture, or may at a corner of it
 	};
 
 	/// A small picture of which surface is nearest at each sample, drawn from triangles. Call Draw for every surface, then
@@ -53,10 +55,14 @@ namespace dvb::Coverage
 		/// a_nearest: the camera's near plane; what is nearer is not drawn. At least 1 unit.
 		Picture(const WorldToCam& a_camera, std::size_t a_width, std::size_t a_height, std::size_t a_shapes, std::size_t a_objects, double a_nearest = 1.0);
 
-		/// Triangles as index triples into world positions; a triple that names a missing vertex is skipped.
-		void Draw(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices);
+		/// Asked every few triangles; true ends the drawing.
+		using Stop = std::function<bool()>;
+
+		/// Triangles as index triples into world positions; a triple that names a missing vertex is skipped. False when a_stop
+		/// ended it: the shape then counts for nothing, but what was drawn of it still hides what is behind.
+		bool Draw(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices, const Stop& a_stop = {});
 		void Settle();
-		void Overlay(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices);
+		bool Overlay(const Surface& a_surface, std::span<const Vec3> a_points, std::span<const std::uint16_t> a_indices, const Stop& a_stop = {});
 		void Finish();
 
 		std::size_t               Width() const { return m_width; }
@@ -76,10 +82,19 @@ namespace dvb::Coverage
 			double x, y, depth;
 		};
 
+		/// What one shape added to its object's count, to take it back.
+		struct Added
+		{
+			std::uint32_t drawn = 0;
+			std::uint32_t visible = 0;
+			bool          dropped = false;
+		};
+
 		void Project(std::span<const Vec3> a_points);
+		void Drop(const Surface& a_surface);
 		void Include(Count& a_count, const Corner& a_corner) const;
 		template <class Plot>
-		void Rasterize(const Surface& a_surface, std::span<const std::uint16_t> a_indices, Count* a_bounds, Plot&& a_plot);
+		bool Rasterize(const Surface& a_surface, std::span<const std::uint16_t> a_indices, Count* a_bounds, const Stop& a_stop, Plot&& a_plot);
 		template <class Plot>
 		void Fill(const Corner& a_a, const Corner& a_b, const Corner& a_c, bool a_twoSided, Plot&& a_plot);
 
@@ -98,6 +113,7 @@ namespace dvb::Coverage
 		std::vector<std::uint32_t> m_objectSeen;
 		std::vector<Count>         m_shapes;
 		std::vector<Count>         m_objects;
+		std::vector<Added>         m_added;  // by shape
 		std::uint32_t              m_solid = 0;
 	};
 }

@@ -61,7 +61,7 @@ namespace dvb::ViewAssetsLogic
 	{
 		if (!a_readable)
 			return "unknown";
-		if (a_count.visible == 0 && (!a_count.screen || !ScreenBounds::InFrame(*a_count.screen)))
+		if (!a_count.inView)
 			return "outside";
 		if (a_count.visible == 0)
 			return a_count.drawn < kEnoughToTell ? "tooSmall" : "hidden";

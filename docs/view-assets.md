@@ -89,10 +89,14 @@ Not covered: menus, HUD and screen effects, anything a plugin draws outside the 
 
 This works on a running game, not on an image file: save the reply with the screenshot.
 
-1. Call with `limit` 5000 and check that nothing is truncated and `coverage.complete` is true.
-2. Look up every `loose` file by its path and every other one by its `archive` in the mod manager's record of which mod
-   owns which file (Vortex: `vortex.deployment.json` in `Data`).
-3. Look up every name in `plugins` the same way, then add the masters of those plugins.
+1. Call with `limit` 5000 and check that nothing is truncated and `coverage.complete` is true. That does not cover what is
+   `tooSmall`: when `counts.tooSmall` is not 0, call again with `includeHidden` and look up the files of those objects too.
+   The summaries leave them out, so they have no `file`; `forms` with `action=asset` checks one path.
+2. Look up every `loose` file by its path and every file in a named `archive` by that archive in the mod manager's record of
+   which mod owns which file (Vortex: `vortex.deployment.json` in `Data`).
+3. A file that is `missing`, `other` or in an `archive` with a null name is unresolved. Search the record, then the archives,
+   for its path; a `missing` one may have been made by a plugin while the game ran.
+4. Look up every name in `plugins` the same way, then add the masters of those plugins.
 
 What this cannot find, because no file or record in the scene names it: script-extender plugins and their settings
 (shader and physics mods, ENB), skeletons, animations, physics files, body slider presets, and plugins overridden by a later one.
