@@ -1008,7 +1008,7 @@
             "type": "string"
           },
           "args": {
-            "description": "call: arguments; each a bool/number/string, { \"form\": \"0x14 | EditorID\" }, an array of scalars, or null for None (object and array params)",
+            "description": "call: arguments; each a bool/number/string, { \"form\": \"0x14 | EditorID\" }, an array of scalars, or null for None (object and array params). A whole number also fits a Float param; any other bool, number, string or array whose type differs from the param is refused",
             "type": "array"
           },
           "fillNeutral": {
