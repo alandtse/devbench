@@ -309,13 +309,14 @@
     },
     {
       "name": "menu",
-      "description": "Inspect, open, answer, or dismiss menus. action='list' returns { openMenus, messageBoxOpen, registered } tracked live from menu open/close events. 'describe' returns the active MessageBoxMenu as { messageBoxOpen, bodyText, buttons:[…], cancelIndex } (read the buttons, then pick one), or with a 'name' the registered menu's descriptor. 'accept' answers a MessageBoxMenu by button 'index' (default 0) — runs its callback and dismisses it (this is how you clear a Yes/No modal, e.g. the content-mismatch dialog gating a load; kHide does NOT). 'open' shows an ENGINE menu by 'name' via the UI queue (kShow) — opens hub menus from a plain name (TweenMenu, 'Journal Menu', MagicMenu, MapMenu, StatsMenu, InventoryMenu, FavoritesMenu); context menus that need a target ref (ContainerMenu/BarterMenu/BookMenu) won't open this way. 'close' hides a menu by 'name' via the UI queue (kHide). 'readBook' opens the real BookMenu for a book 'formId' (a book form or a reference to one; 'activate' reads a world reference as the player does). 'autoDismiss' with 'names' (an array; [] clears) hides those menus the moment they open (e.g. [\"Tutorial Menu\"]); without 'names' it returns the list; a message box cannot be listed. 'invoke' dispatches to a consumer-registered (mod) menu by 'name' — NOT 'open' (mod menus aren't engine menus). A mod exposes its menu via the C-ABI RegisterMenuHandler; 'list' returns those under 'registered'. Registered (mod) menus (invoke with action='invoke', name=<x>): CommunityShaders — Open, close, or toggle the Open Shaders in-game settings menu headlessly, the same window the ToggleKey (default End) shows. op: open|close|toggle (default toggle). page: OPTIONAL built-in page name (e.g. \"Performance\", \"Home\") or a feature's shortName (see openshaders.feature list) to navigate to on the next frame, same as clicking it in the left pane. tab: OPTIONAL tab label, at most 128 characters (visible text such as \"Neural Rendering\", or the id after ### with or without the ###; case is ignored and so is any [Alpha]-style suffix on the visible text) to select in whichever tab bar the menu draws, same as clicking it; give page too, and a tab inside another tab is found once that one is selected (call again with the inner tab). A request that finds no such tab within 600 menu frames is dropped with a warning in the log; the call still reports queued. sidebarVisible: OPTIONAL boolean to show or hide the sidebar with its slide animation without saving settings; false suppresses hover auto-hide expansion, true restores the configured auto-hide behavior. Use op=open when changing sidebar visibility. editorMode: OPTIONAL browser|menu to switch the OS Editor panel without saving settings; use op=open and page=CSEditor to open the editor first. Sidebar visibility only affects the standalone menu. Returns {op,page,tab,queued:true}; the change is applied on the render thread on the next frame (open is a no-op while first-time setup is pending).; devbench.selftest — devbench menu-extension self-test; echoes its args..",
+      "description": "Inspect, open, answer, or dismiss menus. action='list' returns { openMenus, messageBoxOpen, registered } tracked live from menu open/close events. 'describe' returns the active MessageBoxMenu as { messageBoxOpen, bodyText, buttons:[…], cancelIndex } (read the buttons, then pick one), or with a 'name' the registered menu's descriptor. 'accept' answers a MessageBoxMenu by button 'index' (default 0) — runs its callback and dismisses it (this is how you clear a Yes/No modal, e.g. the content-mismatch dialog gating a load; kHide does NOT). 'open' shows an ENGINE menu by 'name' via the UI queue (kShow) — opens hub menus from a plain name (TweenMenu, 'Journal Menu', MagicMenu, MapMenu, StatsMenu, InventoryMenu, FavoritesMenu); context menus that need a target ref (ContainerMenu/BarterMenu/BookMenu) won't open this way. 'close' hides a menu by 'name' via the UI queue (kHide). 'readBook' opens the real BookMenu for a book 'formId' (a book form or a reference to one; 'activate' reads a world reference as the player does). 'choose' presses the entry of the topmost menu (or 'name') whose whole 'text' matches, ignoring case, without moving through the menu; it answers a message box by button text too. It refuses a greyed-out or ambiguous entry; for an unknown text the error lists the entries. 'autoDismiss' with 'names' (an array; [] clears) hides those menus the moment they open (e.g. [\"Tutorial Menu\"]); without 'names' it returns the list; a message box cannot be listed. 'invoke' dispatches to a consumer-registered (mod) menu by 'name' — NOT 'open' (mod menus aren't engine menus). A mod exposes its menu via the C-ABI RegisterMenuHandler; 'list' returns those under 'registered'. Registered (mod) menus (invoke with action='invoke', name=<x>): devbench.selftest — devbench menu-extension self-test; echoes its args..",
       "inputSchema": {
         "properties": {
           "action": {
-            "description": "list | describe | accept | open | close | invoke | readBook | autoDismiss",
+            "description": "list | choose | describe | accept | open | close | invoke | readBook | autoDismiss",
             "enum": [
               "list",
+              "choose",
               "describe",
               "accept",
               "open",
@@ -335,19 +336,27 @@
             "type": "string"
           },
           "index": {
-            "description": "accept: 0-based button index to select (default 0). See describe's buttons/cancelIndex.",
+            "description": "accept: 0-based button index to select (default 0). See describe's buttons/cancelIndex. choose: the entry's index, when several entries have the same text.",
             "type": "integer"
           },
+          "list": {
+            "description": "choose: only this list, when lists share an entry text (the error names them).",
+            "type": "string"
+          },
           "name": {
-            "description": "open/close: ENGINE menu to show/hide (e.g. TweenMenu). invoke/describe: a registered mod menu (see list .registered, or this tool's description).",
+            "description": "open/close: ENGINE menu to show/hide (e.g. TweenMenu). choose: an open menu (default: the topmost with a list); refused while it is behind a modal or pausing menu. invoke/describe: a registered mod menu (see list .registered, or this tool's description).",
             "type": "string"
           },
           "names": {
-            "type": "array",
+            "description": "autoDismiss: menu names to hide on open ([] clears; omit to list).",
             "items": {
               "type": "string"
             },
-            "description": "autoDismiss: menu names to hide on open ([] clears; omit to list)."
+            "type": "array"
+          },
+          "text": {
+            "description": "choose: the entry's whole text, any case. A translated entry goes by its key, as the error for an unknown text lists it.",
+            "type": "string"
           }
         },
         "type": "object"

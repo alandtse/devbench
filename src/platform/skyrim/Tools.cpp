@@ -17,6 +17,7 @@
 #include "Gfx.h"
 #include "KeyboardInput.h"
 #include "Map.h"
+#include "MenuEntries.h"
 #include "ModalWatch.h"
 #include "Papyrus.h"
 #include "PausedConsole.h"
@@ -963,7 +964,10 @@ namespace dvb
 				return json{ { "queued", true }, { "action", "accept" }, { "index", index } };
 			}
 
-			throw ToolError(400, std::format("unknown action '{}' (list|open|close|describe|accept|invoke|readBook)", action));
+			if (action == "choose")
+				return MenuEntries::Choose(a_args);
+
+			throw ToolError(400, std::format("unknown action '{}' (list|choose|open|close|describe|accept|invoke|readBook)", action));
 		}
 
 		constexpr long long kMaxWaitHours = 100000;
@@ -3571,6 +3575,9 @@ namespace dvb
 				"menus that need a target ref (ContainerMenu/BarterMenu/BookMenu) won't open this way. "
 				"'close' hides a menu by 'name' via the UI queue (kHide). 'readBook' opens the real BookMenu for a "
 				"book 'formId' (a book form or a reference to one; 'activate' reads a world reference as the player does). "
+				"'choose' presses the entry of the topmost menu (or 'name') whose whole 'text' matches, ignoring case, without "
+				"moving through the menu; it answers a message box by button text too. It refuses a greyed-out or ambiguous entry; "
+				"for an unknown text the error lists the entries. "
 				"'autoDismiss' with 'names' (an array; [] clears) hides those menus the moment they open (e.g. [\"Tutorial Menu\"]); without 'names' it "
 				"returns the list; a message box cannot be listed. 'invoke' dispatches to a "
 				"consumer-registered (mod) menu by 'name' — NOT 'open' (mod menus aren't engine menus). A mod "
@@ -3579,11 +3586,13 @@ namespace dvb
 			menu.inputSchema = json{
 				{ "type", "object" },
 				{ "properties", json{
-									{ "action", json{ { "type", "string" }, { "enum", json::array({ "list", "describe", "accept", "open", "close", "invoke", "readBook", "autoDismiss" }) }, { "description", "list | describe | accept | open | close | invoke | readBook | autoDismiss" } } },
+									{ "action", json{ { "type", "string" }, { "enum", json::array({ "list", "choose", "describe", "accept", "open", "close", "invoke", "readBook", "autoDismiss" }) }, { "description", "list | choose | describe | accept | open | close | invoke | readBook | autoDismiss" } } },
 									{ "formId", json{ { "type", "string" }, { "description", "readBook: hex FormID or EditorID of a book form (the tool does not check inventory) or of a reference to a book in the world; opens the real BookMenu." } } },
 									{ "activate", json{ { "type", "boolean" }, { "description", "readBook: activate the reference as the player does (TESObjectBOOK::Activate) instead of opening the menu directly; needs a reference." } } },
-									{ "name", json{ { "type", "string" }, { "description", "open/close: ENGINE menu to show/hide (e.g. TweenMenu). invoke/describe: a registered mod menu (see list .registered, or this tool's description)." } } },
-									{ "index", json{ { "type", "integer" }, { "description", "accept: 0-based button index to select (default 0). See describe's buttons/cancelIndex." } } },
+									{ "name", json{ { "type", "string" }, { "description", "open/close: ENGINE menu to show/hide (e.g. TweenMenu). choose: an open menu (default: the topmost with a list); refused while it is behind a modal or pausing menu. invoke/describe: a registered mod menu (see list .registered, or this tool's description)." } } },
+									{ "index", json{ { "type", "integer" }, { "description", "accept: 0-based button index to select (default 0). See describe's buttons/cancelIndex. choose: the entry's index, when several entries have the same text." } } },
+									{ "text", json{ { "type", "string" }, { "description", "choose: the entry's whole text, any case. A translated entry goes by its key, as the error for an unknown text lists it." } } },
+									{ "list", json{ { "type", "string" }, { "description", "choose: only this list, when lists share an entry text (the error names them)." } } },
 									{ "names", json{ { "type", "array" }, { "items", json{ { "type", "string" } } }, { "description", "autoDismiss: menu names to hide on open ([] clears; omit to list)." } } },
 								} },
 			};
