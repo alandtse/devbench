@@ -166,8 +166,8 @@ namespace dvb::Papyrus
 		// the contents (a typed Papyrus array can't be inferred from an empty list, so empty is
 		// rejected) and every element must share one kind — a mixed array would otherwise be packed
 		// as the first element's type and mis-typed silently. Int promotes to Float if any element
-		// is fractional.
-		BSScript::Variable JsonArrayToVariable(BSScript::Internal::VirtualMachine* a_vm, const json& a_arr)
+		// is fractional or the param is a Float array.
+		BSScript::Variable JsonArrayToVariable(BSScript::Internal::VirtualMachine* a_vm, const json& a_arr, const BSScript::TypeInfo* a_paramType)
 		{
 			using Raw = BSScript::TypeInfo::RawType;
 			// kind: bool / number / string — the homogeneity classes (int vs float both number)
@@ -179,7 +179,7 @@ namespace dvb::Papyrus
 			const int k0 = kind(a_arr.front());
 			if (k0 < 0)
 				throw ToolError(400, "papyrus call: array args support only bool/number/string elements");
-			bool anyFloat = false;
+			bool anyFloat = a_paramType && a_paramType->GetRawType() == Raw::kFloatArray;
 			for (const auto& e : a_arr) {
 				if (kind(e) != k0)
 					throw ToolError(400, "papyrus call: array args must be homogeneous (all bool, all number, or all string)");
@@ -191,8 +191,9 @@ namespace dvb::Papyrus
 			RE::BSTSmartPointer<BSScript::Array> array;
 			if (!a_vm->CreateArray(BSScript::TypeInfo(elem), static_cast<std::uint32_t>(a_arr.size()), array) || !array)
 				throw ToolError(500, "papyrus call: could not allocate a Papyrus array");
+			const BSScript::TypeInfo elemType(elem);
 			for (std::uint32_t i = 0; i < a_arr.size(); ++i)
-				(*array)[i] = JsonToVariable(a_vm, a_arr[i]);
+				(*array)[i] = JsonToVariable(a_vm, a_arr[i], &elemType);
 
 			BSScript::Variable v;
 			v.SetArray(std::move(array));
@@ -212,14 +213,14 @@ namespace dvb::Papyrus
 					throw ToolError(400, std::format("papyrus call: null (None) passed for a param of type {}; None fits only object and array params", a_paramType->TypeAsString()));
 			} else if (a_arg.is_boolean()) {
 				v.SetBool(a_arg.get<bool>());
-			} else if (a_arg.is_number_float()) {
+			} else if (a_arg.is_number_float() || (a_arg.is_number() && a_paramType && a_paramType->IsFloat())) {
 				v.SetFloat(static_cast<float>(a_arg.get<double>()));
 			} else if (a_arg.is_number_integer() || a_arg.is_number_unsigned()) {
 				v.SetSInt(a_arg.get<std::int32_t>());
 			} else if (a_arg.is_string()) {
 				v.SetString(ToGame(a_arg.get<std::string>()));
 			} else if (a_arg.is_array()) {
-				return JsonArrayToVariable(a_vm, a_arg);
+				v = JsonArrayToVariable(a_vm, a_arg, a_paramType);
 			} else if (a_arg.is_object() && (a_arg.contains("form") || a_arg.contains("formId"))) {
 				const std::string ref = a_arg[a_arg.contains("form") ? "form" : "formId"].get<std::string>();
 				RE::TESForm*      form = LookupForm(ref);
@@ -231,6 +232,12 @@ namespace dvb::Papyrus
 					BSScript::PackHandle(&v, form, static_cast<RE::VMTypeID>(form->GetFormType()));
 			} else {
 				throw ToolError(400, "papyrus call: each arg must be a bool, number, string, array, null (None), or { \"form\": \"0x.. | EditorID\" }");
+			}
+			// The VM drops a call whose arg type differs from the param's, and still reports it as done.
+			if (a_paramType && !a_arg.is_null()) {
+				const auto type = v.GetType();
+				if (a_paramType->IsObject() ? !type.IsObject() : type.GetRawType() != a_paramType->GetRawType())
+					throw ToolError(400, std::format("papyrus call: {} passed for a param of type {}", type.TypeAsString(), a_paramType->TypeAsString()));
 			}
 			return v;
 		}

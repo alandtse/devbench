@@ -230,3 +230,51 @@ def test_call_malformed_self_errors(client, papyrus):
     )
     assert status == 400, (status, body)
     assert isinstance(body, dict) and body.get("code") == 400, body
+
+
+@pytest.mark.parametrize(
+    ("script", "function", "args", "expected"),
+    [
+        ("Math", "sqrt", [9], 3.0),
+        ("Math", "pow", [2, 3], 8.0),
+        ("Math", "sqrt", [9.0], 3.0),
+    ],
+)
+def test_call_passes_a_whole_number_to_a_float_param(client, papyrus, script, function, args, expected):
+    require_enum(papyrus, "action", "call")
+    body = client.ok("papyrus", {"action": "call", "script": script, "function": function, "args": args})
+    assert body.get("returnedType") == "float", body
+    assert body.get("returned") == pytest.approx(expected), body
+
+
+def test_call_passes_whole_numbers_to_a_float_array_param(client, papyrus):
+    require_enum(papyrus, "action", "call")
+    body = client.ok(
+        "papyrus",
+        {"action": "call", "script": "Utility", "function": "ResizeFloatArray", "args": [[1, 2], 3, 0]},
+    )
+    assert body.get("returnedType") == "float[]", body
+    assert body.get("returned") == [1.0, 2.0, 0.0], body
+
+
+@pytest.mark.parametrize(
+    ("script", "function", "args"),
+    [
+        ("Math", "sqrt", ["9"]),
+        ("Math", "sqrt", [True]),
+        ("Math", "sqrt", [[9.0]]),
+        ("Math", "sqrt", [{"form": "0x14"}]),
+        ("Utility", "RandomInt", [5.0, 5.0]),
+        ("Utility", "ResizeIntArray", [[1.0, 2.5], 3, 0]),
+        ("StringUtil", "GetLength", [12]),
+        ("Game", "GetFormEx", ["0x14"]),
+    ],
+)
+def test_call_refuses_a_mismatched_arg(client, papyrus, script, function, args):
+    # The VM drops such a call, so it must not be reported as called.
+    require_enum(papyrus, "action", "call")
+    status, body = client.call(
+        "papyrus", {"action": "call", "script": script, "function": function, "args": args}
+    )
+    assert status == 400, (status, body)
+    assert "passed for a param of type" in body.get("error", ""), body
